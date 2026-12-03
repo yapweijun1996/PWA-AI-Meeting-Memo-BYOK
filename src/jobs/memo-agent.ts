@@ -39,6 +39,7 @@ import {
 } from "../providers/agent-record";
 import { normalizeMemo } from "../providers/api";
 import { checkProviderKey, preflightProviderKey } from "../providers/key-check";
+import { mergeGapIntoMemo } from "../domain/memo-gap-merge";
 import { classifyPaidOutcome, jobFieldsForOutcome } from "../domain/billing-outcome";
 import { streamAgentContext } from "../providers/memo-agent-context";
 import { redactMemoSse } from "../providers/memo-response-redaction";
@@ -310,6 +311,11 @@ export async function runAgentMemo(
               ? item.ownerId
               : null,
         }));
+        // A gap-fill review extends the memo version it was started from instead of standing alone.
+        const base = plan.baseMemoId ? latest.memos.find(memo => memo.id === plan.baseMemoId && memo.sourceRevision === plan.sourceRevision) : undefined;
+        const merged = base ? mergeGapIntoMemo(base, pendingItems) : undefined;
+        const label = `${plan.provider === "openai" ? "OpenAI" : "OpenRouter"}: ${plan.model} · ${merged ? "merged gap-fill review" : plan.focus?.length ? "gap-fill review" : "selective review"}`;
+        const finalItems = merged?.items ?? pendingItems;
         return checkpoint({
           ...latest,
           memos: [
@@ -318,11 +324,11 @@ export async function runAgentMemo(
               id: plan.memoId!,
               createdAt: new Date().toISOString(),
               sourceRevision: plan.sourceRevision,
-              model: `${plan.provider === "openai" ? "OpenAI" : "OpenRouter"}: ${plan.model} · ${plan.focus?.length ? "gap-fill review" : "selective review"}`,
-              items: pendingItems,
+              model: label,
+              items: finalItems,
               template: plan.template,
-              externalCopy: clientDraft(plan.template, items),
-              originalItems: structuredClone(items),
+              externalCopy: clientDraft(plan.template, finalItems),
+              originalItems: merged?.originalItems ?? structuredClone(items),
             },
           ],
         });

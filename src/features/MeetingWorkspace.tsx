@@ -649,7 +649,7 @@ export function MeetingWorkspace({
     const selection = { ...getSelection("memo") };
     try {
       const outputLanguage = getMemoOutputLanguage();
-      const agentPlan = planAgentMemo(m, selection, outputLanguage, memo?.template, ranges.slice(0, 128));
+      const agentPlan = planAgentMemo(m, selection, outputLanguage, memo?.template, ranges.slice(0, 128), memo?.id);
       setReviewedRetry(false);
       setCostAcknowledged(false);
       setConfirmed({ selection, plan: null, agentPlan, template: memo?.template, outputLanguage: agentPlan.outputLanguage });

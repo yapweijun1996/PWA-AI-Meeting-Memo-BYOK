@@ -58,7 +58,7 @@ test("agent and pipeline coverage derive from stored plan data without mutating 
   expect(run.counts).toEqual({ unread: 2, read: 0, extracted: 2, cited: 1 });
 });
 
-import { unreadRanges } from "../src/domain/coverage-ledger";
+import { unreadRanges, memoCoverage } from "../src/domain/coverage-ledger";
 import { planAgentMemo } from "../src/providers/memo-agent-plan";
 import { validateMeeting, createMeeting, segment } from "../src/domain/model";
 
@@ -88,4 +88,24 @@ test("a gap-fill plan keeps its focus ranges and stays a valid meeting record", 
   expect(plan.focus).toEqual([[1, 2]]);
   expect(validateMeeting({ ...meeting, schemaVersion: 2, memoAgents: [plan] }).memoAgents![0].focus).toEqual([[1, 2]]);
   expect(planAgentMemo(meeting, { provider: "openai", model: "gpt-6-luna" }, "meeting").focus).toBeUndefined();
+});
+
+test("a merged gap-fill memo covers its base version plus the passages the gap review read", () => {
+  const snapshot = refs(6);
+  const baseItem = { sources: [snapshot[0]] };
+  const gapItem = { sources: [snapshot[4]] };
+  const meeting = {
+    jobs: [], history: [], segments: [],
+    memos: [
+      { id: "base", model: "x", items: [baseItem] },
+      { id: "merged", model: "OpenAI: m · merged gap-fill review", items: [baseItem, gapItem] },
+    ],
+    memoAgents: [
+      { id: "a1", snapshot: { sourceRefs: snapshot }, consulted: snapshot.slice(0, 3), memoId: "base" },
+      { id: "a2", snapshot: { sourceRefs: snapshot }, consulted: snapshot.slice(3, 5), memoId: "merged", baseMemoId: "base" },
+    ],
+  } as never;
+  const ledger = memoCoverage(meeting, "merged")!;
+  expect(ledger.counts).toEqual({ unread: 1, read: 3, extracted: 0, cited: 2 });
+  expect(memoCoverage(meeting, "base")!.counts.unread).toBe(3);
 });

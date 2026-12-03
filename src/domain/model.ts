@@ -198,6 +198,8 @@ export const MemoAgentPlanSchema = z.object({
   outputLanguage: z.enum(MEMO_OUTPUT_LANGUAGES), snapshot: ReferencedPipelineSnapshotSchema,
   // Zero-based inclusive passage ranges an earlier run left unread; read first in a gap-fill review.
   focus: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()])).max(128).optional(),
+  // The memo version a gap-fill review extends; its notes are merged into a copy of that version.
+  baseMemoId: key.optional(),
   requestLimit: z.union([z.literal(MEMO_AGENT_LEGACY_REQUEST_LIMIT), z.literal(MEMO_AGENT_MAX_REQUESTS)]).nullable(), jobIds: z.array(key).max(MAX_JOBS),
   context: z.array(AgentContextItemSchema).max(MAX_JOBS * (2 + MEMO_AGENT_MAX_TOOLS_PER_RESPONSE)),
   consulted: z.array(z.object({id: transcriptId, revision: z.number().int().positive()}).strict()).max(20000),

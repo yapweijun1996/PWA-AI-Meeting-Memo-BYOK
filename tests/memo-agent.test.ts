@@ -1796,3 +1796,32 @@ test.each([6, null, "mismatch"] as const)("continuation verifies checkpointed se
     expect((await getMeeting(meeting.id))!.memoAgents![0].context[1]).toEqual(savedResult);
   }
 });
+
+test("a gap-fill review merges into a copy of its base memo, keeping base items and adding new ones", async () => {
+  const { meeting: fresh, signal } = await setup();
+  const source = fresh.segments[0];
+  const baseItem = {
+    id: crypto.randomUUID(), type: "decision" as const, text: "Earlier base decision.", ownerId: null, dueDate: null,
+    dueOriginal: null, sources: [{ id: source.id, revision: source.revision }], review: "accepted" as const,
+    reviewedRevision: fresh.revision,
+  };
+  const baseMemo = {
+    id: crypto.randomUUID(), createdAt: new Date().toISOString(), sourceRevision: fresh.revision,
+    model: "OpenAI: base", items: [baseItem], originalItems: [structuredClone(baseItem)],
+  };
+  const meeting = await saveMeeting({ ...fresh, memos: [baseMemo] });
+  const plan = planAgentMemo(meeting, selection, "en", undefined, [[0, 0]], baseMemo.id);
+  expect(plan.focus).toEqual([[0, 0]]);
+  let attempt = 0;
+  vi.stubGlobal("fetch", vi.fn(async () => (++attempt === 1 ? agentSse([call({ startIndex: 0, count: 1 })]) : agentSse([final(source.id)]))));
+  const saved = await runAgentMemo(meeting, plan, key, signal);
+  expect(saved.memos).toHaveLength(2);
+  const merged = saved.memos[1];
+  expect(merged.id).toBe(saved.memoAgents![0].memoId);
+  expect(merged.model).toContain("merged gap-fill review");
+  expect(merged.items[0]).toEqual(baseItem);
+  expect(merged.items).toHaveLength(2);
+  expect(merged.items[1]).toMatchObject({ type: "summary", review: "pending" });
+  expect(merged.originalItems).toHaveLength(2);
+  expect(saved.memos[0]).toEqual(baseMemo);
+}, 30000);

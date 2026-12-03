@@ -59,11 +59,25 @@ type Pipeline = NonNullable<Meeting["memoPipelines"]>[number];
 /** Coverage of a Pi selective review: passages read through local lookups, and those its memo cites. */
 export function agentCoverage(meeting: Meeting, plan: Plan): CoverageLedger {
   const memo = plan.memoId ? meeting.memos.find(value => value.id === plan.memoId) : undefined;
-  return buildCoverageLedger({
+  const own = buildCoverageLedger({
     snapshot: plan.snapshot.sourceRefs,
     read: plan.consulted,
     cited: memo?.items.flatMap(item => item.sources),
   });
+  // A merged gap-fill memo covers what its base version covered plus what the gap review read.
+  const base = plan.baseMemoId ? memoCoverage(meeting, plan.baseMemoId) : undefined;
+  return base && memo?.model.includes("merged gap-fill") ? unionLedgers(own, base) : own;
+}
+
+function unionLedgers(left: CoverageLedger, right: CoverageLedger): CoverageLedger {
+  const other = new Map(right.entries.map(entry => [key(entry), entry.state]));
+  const pick = (state: CoverageState, extra: CoverageState | undefined) => extra && rank[extra] > rank[state] ? extra : state;
+  const entries = left.entries.map(entry => ({ ...entry, state: pick(entry.state, other.get(key(entry))) }));
+  const counts: Record<CoverageState, number> = { unread: 0, read: 0, extracted: 0, cited: 0 };
+  for (const entry of entries) counts[entry.state]++;
+  const total = entries.length;
+  const covered = total - counts.unread;
+  return { entries, total, counts, covered, ratio: total ? covered / total : 0 };
 }
 
 /** Coverage of a chunked pipeline: passages in a saved extraction window, and those the memo cites. */
