@@ -11,7 +11,7 @@ import { needsMemoBillingReview, type MemoPipeline } from "../providers/memo-pla
 import { probeAgentRoute, type AgentProbeResult } from "../providers/memo-agent-probe";
 import { hasSavedAgentFinal, supportsAgentMemo } from "../providers/memo-agent-plan";
 import { translateMessage } from "../ui-messages";
-import { resolveAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
+import { agentRequestBytes, formatAgentRequestBytes, resolveAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
 import { MEMO_AGENT_MAX_REQUESTS } from "../domain/memo-agent-contract";
 import { remainingAgentRequests, AGENT_REQUEST_LIMIT_MESSAGE } from "../domain/memo-agent-requests";
 import "./memo-confirmation.css";
@@ -82,6 +82,7 @@ export function MemoGenerationConfirmation({
   const localRecovery = savedFinal && (requestLimitReached || missingKey);
   const needsRetryReview = !localRecovery && needsMemoBillingReview(meeting, confirmation);
   const planError = confirmation.agentPlanError ?? confirmation.planError;
+  const requestLimit = route ? formatAgentRequestBytes(agentRequestBytes(route)) : "";
   const planBlocked = Boolean(planError && !agentPlan);
   const requestBlocked = requestLimitReached && !localRecovery;
   const canGenerate = !missingKey && !planBlocked && !requestLimitReached && costAcknowledged && (!needsRetryReview || reviewedRetry);
@@ -152,7 +153,7 @@ export function MemoGenerationConfirmation({
             {!localRecovery && <p className="memo-confirm-hint">{t("Pi gathers evidence through multiple tool calls, up to 100 requests per review. Repeated lookups without progress pause the review. This is selective coverage; total cost is unknown.", "Pi 通过多轮工具调用收集证据，每轮复核最多 100 次请求；重复查询没有进展时会暂停。这仍是选择性覆盖，总费用未知。")}</p>}
             <p className="memo-confirm-hint">{t(`${agentPlan.jobIds.length} of ${MEMO_AGENT_MAX_REQUESTS} requests recorded; ${remainingAgentRequests(agentPlan)} remaining. Continuing or restoring a backup does not reset this count.`, `已记录 ${agentPlan.jobIds.length} / ${MEMO_AGENT_MAX_REQUESTS} 次请求；剩余 ${remainingAgentRequests(agentPlan)} 次。继续复核或恢复备份不会重置次数。`)}</p>
             <p className="memo-confirm-hint">{t("Space is checked before each request. If the meeting record fills, review pauses and saved responses remain.", "每次请求前都会检查空间；会议记录空间不足时复核会暂停，已保存的回应仍保留。")}</p>
-            <details className="memo-confirm-details"><summary>{t("Review limits", "复核限制")}</summary><p>{t("Request or save failure stops the run. Reload never resumes it automatically. Limits: 256 KiB per request, 4 MiB per response, 8 KiB per lookup.", "请求或保存失败即停止；重新加载不会自动恢复。限制：每次请求 256 KiB、每次回应 4 MiB、每次查询 8 KiB。")}</p></details>
+            <details className="memo-confirm-details"><summary>{t("Review limits", "复核限制")}</summary><p>{t(`Request or save failure stops the run. Reload never resumes it automatically. Limits: ${requestLimit} per request (older history is compacted at 75% of the model window), 4 MiB per response, 8 KiB per lookup.`, `请求或保存失败即停止；重新加载不会自动恢复。限制：每次请求 ${requestLimit}（达到模型窗口 75% 时压缩较早历史）、每次回应 4 MiB、每次查询 8 KiB。`)}</p></details>
           </> : <p className="memo-confirm-hint">{confirmation.agentPlanError ? t("Clear this option to choose standard memo generation.", "取消勾选即可使用标准纪要生成。") : t("Standard memo generation is selected.", "已选择标准纪要生成。")}</p>}
         </> : <p className="memo-confirm-hint">{t("Pi review supports OpenAI gpt-6-luna or OpenRouter openai/gpt-6-luna. Select an explicit route in Settings.", "Pi 复核支持 OpenAI gpt-6-luna 或 OpenRouter openai/gpt-6-luna。请在设置中选择明确路线。")}</p>}
       </section>

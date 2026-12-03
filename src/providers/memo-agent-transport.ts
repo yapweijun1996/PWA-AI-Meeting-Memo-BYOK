@@ -5,10 +5,11 @@ import type {
 } from "@earendil-works/pi-ai";
 import {
   AGENT_ROUTE_PROFILES,
+  agentRequestBytes,
+  formatAgentRequestBytes,
   type AgentRoute,
 } from "../domain/memo-agent-route";
 import {
-  MEMO_AGENT_REQUEST_BYTES,
   MEMO_AGENT_TOOLS,
 } from "../domain/memo-agent-contract";
 
@@ -84,8 +85,8 @@ export async function streamAgentRoute(
 }
 
 export class AgentRequestSizeError extends Error {
-  constructor() {
-    super("The next request exceeds the 256 KiB input budget. No new request was sent.");
+  constructor(limitBytes: number) {
+    super(`The next request exceeds the ${formatAgentRequestBytes(limitBytes)} input budget. No new request was sent.`);
   }
 }
 
@@ -102,9 +103,10 @@ export function assertAgentTransport(
     typeof init.body !== "string"
   )
     throw new Error("Unexpected review transport destination or method.");
-  if (init.body.length > MEMO_AGENT_REQUEST_BYTES ||
-      new TextEncoder().encode(init.body).byteLength > MEMO_AGENT_REQUEST_BYTES)
-    throw new AgentRequestSizeError();
+  const limit = agentRequestBytes(route);
+  if (init.body.length > limit ||
+      new TextEncoder().encode(init.body).byteLength > limit)
+    throw new AgentRequestSizeError(limit);
   const body = JSON.parse(init.body);
   const tools: { type: string; name?: string; function?: { name?: string } }[] =
     body.tools ?? [];

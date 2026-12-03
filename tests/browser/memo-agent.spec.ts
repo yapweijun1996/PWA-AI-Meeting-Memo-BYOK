@@ -4,6 +4,9 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { createMeeting, segment } from "../../src/domain/model";
 
+// 75% of the declared 1,050,000-token window at 2.5 serialized bytes per token (see memo-agent-route.ts).
+const REQUEST_CEILING = Math.floor(1_050_000 * 0.75 * 2.5);
+
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 test("review completes request 100 and preserves every response beyond the old step-index boundary", async ({ page }) => {
   test.setTimeout(120000);
@@ -277,10 +280,11 @@ test("an oversized Pi turn is compacted before the next receipt and keeps the or
   let calls = 0;
   await page.route("https://api.openai.com/v1/responses", async (route) => {
     calls++;
-    expect(Buffer.byteLength(route.request().postData()!)).toBeLessThanOrEqual(256 * 1024);
-    if (calls === 2) {
+    expect(Buffer.byteLength(route.request().postData()!)).toBeLessThanOrEqual(REQUEST_CEILING);
+    if (calls === 3) {
       expect(route.request().postData()).toContain("Local context index");
-      expect(route.request().postData()).not.toContain("Synthetic bounded response");
+      // Only the newest oversized turn still fits; the older one is replaced by the local index.
+      expect(route.request().postData()!.split("Synthetic bounded response. ").length - 1).toBeLessThan(2 * 38000);
       await stream(route, [memo(fixture.segments[0].id)]);
       return;
     }
@@ -293,11 +297,11 @@ test("an oversized Pi turn is compacted before the next receipt and keeps the or
         content: [
           {
             type: "output_text",
-            text: "Synthetic bounded response. ".repeat(12000),
+            text: "Synthetic bounded response. ".repeat(38000),
           },
         ],
       },
-      tool(),
+      tool(`call-read-${calls}`),
     ]);
   });
   const dialog = await confirm(page);
@@ -307,14 +311,14 @@ test("an oversized Pi turn is compacted before the next receipt and keeps the or
   await expect
     .poll(async () => (await backup(page)).memoAgents?.[0]?.state)
     .toBe("completed");
-  expect(calls).toBe(2);
+  expect(calls).toBe(3);
   const saved = await backup(page);
-  expect(saved.jobs).toHaveLength(2);
+  expect(saved.jobs).toHaveLength(3);
   expect(saved.jobs[0].state).toBe("completed");
   expect(saved.jobs[0].assistantRecord).toContain("Synthetic bounded response");
   expect(saved.memos[0].items[0].sources).toEqual([{ id: fixture.segments[0].id, revision: fixture.segments[0].revision }]);
   await page.reload();
-  expect(calls).toBe(2);
+  expect(calls).toBe(3);
 });
 
 test("60 mocked Pi requests review a 12,000-passage meeting with bounded wire context", async ({ page }) => {
@@ -335,7 +339,7 @@ test("60 mocked Pi requests review a 12,000-passage meeting with bounded wire co
   let compacted = 0;
   await page.route("https://api.openai.com/v1/responses", async route => {
     const wire = route.request().postData()!;
-    expect(Buffer.byteLength(wire)).toBeLessThanOrEqual(256 * 1024);
+    expect(Buffer.byteLength(wire)).toBeLessThanOrEqual(REQUEST_CEILING);
     if (wire.includes("Local context index")) compacted++;
     const round = calls++;
     if (round === 59) {
@@ -343,7 +347,7 @@ test("60 mocked Pi requests review a 12,000-passage meeting with bounded wire co
       return;
     }
     await stream(route, [{
-      type: "reasoning", id: `rs_${round}`, summary: [], encrypted_content: "r".repeat(5500),
+      type: "reasoning", id: `rs_${round}`, summary: [], encrypted_content: "r".repeat(90000),
     }, {
       ...tool(`read-${round}`),
       arguments: JSON.stringify({ startIndex: round * 16, count: 16 }),

@@ -4,6 +4,7 @@ import type { MemoAgentPlan } from "./model";
 
 export const AGENT_REQUEST_LIMIT_MESSAGE = "The 100-request limit for this review was reached. Saved responses remain available; no new request was sent.";
 
+export const AGENT_TOKEN_BUDGET_MESSAGE = "The input token budget for this review was reached. Saved responses remain available; no new request was sent.";
 export const AGENT_KEY_REJECTED_MESSAGE = KEY_REJECTED_MESSAGE;
 
 /** The validated, append-only job references also count failed or interrupted attempts. */

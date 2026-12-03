@@ -12,7 +12,10 @@ export const MEMO_AGENT_MAX_RANGE_SEGMENTS = 40;
 export const MEMO_AGENT_MAX_CALL_ID_LENGTH = 1000;
 export const MEMO_AGENT_MAX_TOOL_NAME_LENGTH = 100;
 export const MEMO_AGENT_TOOL_BYTES = 8 * 1024;
-export const MEMO_AGENT_REQUEST_BYTES = 256 * 1024;
+/** The original fixed request ceiling. Production now derives the ceiling from the route; tests pin this value. */
+export const MEMO_AGENT_LEGACY_REQUEST_BYTES = 256 * 1024;
+/** Cost guard: cumulative reported input tokens per review after which no further request is sent. */
+export const MEMO_AGENT_INPUT_TOKEN_BUDGET = 4_000_000;
 export const MEMO_AGENT_RESPONSE_BYTES = 4 * 1024 * 1024;
 export const MEMO_AGENT_RECORD_BYTES = 4 * 1024 * 1024;
 export const MEMO_AGENT_TOOLS = [

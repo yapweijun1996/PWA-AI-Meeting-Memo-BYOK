@@ -13,6 +13,7 @@ import {
 } from "../domain/model";
 import { memoLanguageInstruction } from "../domain/memo-language";
 import {
+  MEMO_AGENT_INPUT_TOKEN_BUDGET,
   MEMO_AGENT_MAX_REQUESTS,
   MEMO_AGENT_MAX_TOOLS_PER_RESPONSE,
   MEMO_AGENT_NO_PROGRESS_ROUNDS,
@@ -48,7 +49,7 @@ import { getMeeting, saveMeeting } from "../storage/repository";
 import { hasPendingAgentReceipt, retainAgentReceipt } from "./agent-recovery";
 import { liveAgentFeed } from "./agent-live-feed";
 
-import { remainingAgentRequests, agentRequestInstruction, AGENT_REQUEST_LIMIT_MESSAGE, AGENT_KEY_REJECTED_MESSAGE } from "../domain/memo-agent-requests";
+import { remainingAgentRequests, agentRequestInstruction, AGENT_REQUEST_LIMIT_MESSAGE, AGENT_TOKEN_BUDGET_MESSAGE, AGENT_KEY_REJECTED_MESSAGE } from "../domain/memo-agent-requests";
 import { resolveAgentRoute } from "../domain/memo-agent-route";
 
 const encoder = new TextEncoder();
@@ -187,6 +188,13 @@ export async function runAgentMemo(
       if (remainingAgentRequests(plan) === 0) {
         plan.failure = { kind: "limit", message: AGENT_REQUEST_LIMIT_MESSAGE };
         throw new Error(AGENT_REQUEST_LIMIT_MESSAGE);
+      }
+      // Cost guard: reported input tokens already spent by this review, including interrupted attempts.
+      const spent = (current?.jobs ?? []).reduce(
+        (sum, job) => sum + (plan.jobIds.includes(job.id) ? job.usage?.inputTokens ?? 0 : 0), 0);
+      if (spent >= MEMO_AGENT_INPUT_TOKEN_BUDGET) {
+        plan.failure = { kind: "limit", message: AGENT_TOKEN_BUDGET_MESSAGE };
+        throw new Error(AGENT_TOKEN_BUDGET_MESSAGE);
       }
     };
     const toolResult = (name: string, args: unknown, cursorBudget: "current" | "legacy" = "current") => {

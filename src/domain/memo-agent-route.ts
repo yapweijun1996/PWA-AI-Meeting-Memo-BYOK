@@ -10,6 +10,7 @@ export const AGENT_ROUTE_PROFILES = {
     endpoint: "https://api.openai.com/v1/responses",
     upstream: null,
     maxOutputTokens: 32768 as const,
+    contextWindowTokens: 1_050_000,
   },
   "openrouter-luna-v1": {
     provider: "openrouter",
@@ -18,6 +19,7 @@ export const AGENT_ROUTE_PROFILES = {
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
     upstream: "openai",
     maxOutputTokens: 32768 as const,
+    contextWindowTokens: 1_050_000,
   },
 } as const;
 
@@ -79,4 +81,30 @@ export function resolveAgentRoute(
       "The saved Pi model route does not match its provider and model.",
     );
   return route;
+}
+
+/** Compact the transcript history once a request would reach this share of the model's declared window. */
+export const AGENT_COMPACT_AT_RATIO = 0.75;
+/**
+ * Conservative serialized bytes per token for mixed Chinese/English JSON. The recorded 2026-12-03 review sent
+ * about 85,000 input tokens at 256 KiB (about 3 bytes per token); 2.5 leaves margin so the byte ceiling stays under
+ * the share above for CJK-heavy text. The declared window is metadata, not a measured limit.
+ */
+export const AGENT_BYTES_PER_TOKEN = 2.5;
+
+let requestBytesOverride: number | undefined;
+/** Test seam only: pin the request ceiling so boundary fixtures stay small. */
+export function setAgentRequestBytesOverride(bytes: number | undefined) {
+  requestBytesOverride = bytes;
+}
+
+/** Maximum serialized request bytes for a route, derived from its declared context window. */
+export function agentRequestBytes(route: Pick<AgentRoute, "profile">): number {
+  if (requestBytesOverride !== undefined) return requestBytesOverride;
+  const { contextWindowTokens } = AGENT_ROUTE_PROFILES[route.profile];
+  return Math.floor(contextWindowTokens * AGENT_COMPACT_AT_RATIO * AGENT_BYTES_PER_TOKEN);
+}
+
+export function formatAgentRequestBytes(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MiB` : `${Math.round(bytes / 1024)} KiB`;
 }

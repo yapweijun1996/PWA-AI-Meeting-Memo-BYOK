@@ -25,7 +25,11 @@ import {
 import * as repository from "../src/storage/repository";
 import { backupMeeting, readBackup } from "../src/storage/backup";
 import * as agentTransport from "../src/providers/memo-agent-transport";
-import { MEMO_AGENT_REQUEST_BYTES, MEMO_AGENT_RESPONSE_BYTES } from "../src/domain/memo-agent-contract";
+import { MEMO_AGENT_INPUT_TOKEN_BUDGET, MEMO_AGENT_LEGACY_REQUEST_BYTES, MEMO_AGENT_RESPONSE_BYTES } from "../src/domain/memo-agent-contract";
+import { setAgentRequestBytesOverride } from "../src/domain/memo-agent-route";
+import { MEMO_AGENT_LEGACY_REQUEST_BYTES as PINNED_REQUEST_BYTES } from "../src/domain/memo-agent-contract";
+// Boundary fixtures stay small by pinning the original 256 KiB ceiling; production derives it from the route.
+setAgentRequestBytesOverride(PINNED_REQUEST_BYTES);
 
 const selection = { provider: "openai" as const, model: "gpt-6-luna" };
 const key = "sk-synthetic-agent-unit-key";
@@ -155,7 +159,7 @@ test.each([17, 22])("Pi compacts an oversized request after %i tool rounds witho
     const round = ++submitted;
     if (round === rounds + 1) {
       expect(String(init.body)).toContain("Local context index");
-      expect(new TextEncoder().encode(String(init.body)).length).toBeLessThanOrEqual(MEMO_AGENT_REQUEST_BYTES);
+      expect(new TextEncoder().encode(String(init.body)).length).toBeLessThanOrEqual(MEMO_AGENT_LEGACY_REQUEST_BYTES);
       return agentSse([final(segments[0].id)]);
     }
     if (round > rounds + 1) throw new Error("Unexpected additional provider request");
@@ -167,7 +171,7 @@ test.each([17, 22])("Pi compacts an oversized request after %i tool rounds witho
     });
     // Keep the precise crossing reproducible as the SDK's request framing evolves.
     const previousBytes = new TextEncoder().encode(String(init.body)).length;
-    const reasoningBytes = round === rounds ? MEMO_AGENT_REQUEST_BYTES - previousBytes : 2000;
+    const reasoningBytes = round === rounds ? MEMO_AGENT_LEGACY_REQUEST_BYTES - previousBytes : 2000;
     return agentSse([{
       type: "reasoning", id: `rs_${round}`, summary: [], encrypted_content: "x".repeat(reasoningBytes),
     }, ...calls]);
@@ -175,7 +179,7 @@ test.each([17, 22])("Pi compacts an oversized request after %i tool rounds witho
   vi.stubGlobal("fetch", request);
   const saved = await runAgentMemo(meeting, plan, key, signal);
   expect(request).toHaveBeenCalledTimes(rounds + 1);
-  expect(guard.mock.calls.some(([, , init]) => new TextEncoder().encode(String(init!.body)).length > MEMO_AGENT_REQUEST_BYTES)).toBe(true);
+  expect(guard.mock.calls.some(([, , init]) => new TextEncoder().encode(String(init!.body)).length > MEMO_AGENT_LEGACY_REQUEST_BYTES)).toBe(true);
   expect(new TextEncoder().encode(JSON.stringify(saved)).length).toBeLessThan(10 * 1024 * 1024);
   expect(saved.jobs.slice(0, 3)).toEqual(speechJobs);
   expect(saved.jobs.slice(3)).toHaveLength(rounds + 1);
@@ -542,7 +546,7 @@ test.each(["distinct passages", "one repeated passage", "an empty result"] as co
     const request = vi.fn(async (_input, init: RequestInit) => {
       turn++;
       const body = String(init.body);
-      expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(MEMO_AGENT_REQUEST_BYTES);
+      expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(MEMO_AGENT_LEGACY_REQUEST_BYTES);
       if (distinct && turn === 10) return agentSse([final(segments[3].id)]);
       if (turn > expectedTurns) throw new Error("Unexpected provider submission");
       const index = firstReads[turn - 1] ?? (distinct ? turn - 6 : empty ? segments.length : 1);
@@ -555,7 +559,7 @@ test.each(["distinct passages", "one repeated passage", "an empty result"] as co
       return turn === 6 || (!distinct && turn > 6)
         ? agentSse([{
           type: "reasoning", id: `rs_oversize_${turn}`, summary: [],
-          encrypted_content: "r".repeat(MEMO_AGENT_REQUEST_BYTES),
+          encrypted_content: "r".repeat(MEMO_AGENT_LEGACY_REQUEST_BYTES),
         }, lookup])
         : agentSse([lookup]);
     });
@@ -778,7 +782,7 @@ test("a compacted request preserves the interrupted attempt, evidence and order 
     switch (++turns) {
       case 1:
         return agentSse([{
-          type: "reasoning", id: "rs_compacted", summary: [], encrypted_content: "r".repeat(MEMO_AGENT_REQUEST_BYTES),
+          type: "reasoning", id: "rs_compacted", summary: [], encrypted_content: "r".repeat(MEMO_AGENT_LEGACY_REQUEST_BYTES),
         }, call()]);
       case 2:
         expect(String(init.body)).toContain("Local context index");
@@ -1877,3 +1881,19 @@ test("a gap-fill review that finishes before paging through every base note is n
   expect(finished.memoAgents![0].state).toBe("completed");
   expect(finished.memos).toHaveLength(2);
 }, 30000);
+
+test("a review that spent its input token budget stops before the next request and keeps its saved response", async () => {
+  const { meeting, plan, signal } = await setup();
+  const request = vi.fn(async () => {
+    const response = agentSse([call({ query: "a" }, "budget-search", "search_transcript")]);
+    const text = (await response.text()).replace('"input_tokens":100', `"input_tokens":${MEMO_AGENT_INPUT_TOKEN_BUDGET}`);
+    return new Response(text, { headers: { "content-type": "text/event-stream" } });
+  });
+  vi.stubGlobal("fetch", request);
+  await expect(runAgentMemo(meeting, plan, key, signal)).rejects.toThrow("input token budget");
+  const latest = validateMeeting((await getMeeting(meeting.id))!);
+  expect(paidCalls(request)).toBe(1);
+  expect(latest.jobs).toHaveLength(1);
+  expect(latest.jobs[0].usage?.inputTokens).toBe(MEMO_AGENT_INPUT_TOKEN_BUDGET);
+  expect(latest.memoAgents![0].failure?.message).toContain("input token budget");
+});

@@ -1,10 +1,14 @@
 import type { AssistantMessage, Message, Tool } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { expect, test } from "vitest";
-import { MEMO_AGENT_REQUEST_BYTES as requestBudget } from "../src/domain/memo-agent-contract";
+import { MEMO_AGENT_LEGACY_REQUEST_BYTES as requestBudget } from "../src/domain/memo-agent-contract";
 import { AGENT_ROUTE_PROFILES, newAgentRoute } from "../src/domain/memo-agent-route";
 import { streamAgentContext } from "../src/providers/memo-agent-context";
 import { agentModel, AgentRequestSizeError, assertAgentTransport, streamAgentRoute } from "../src/providers/memo-agent-transport";
+import { setAgentRequestBytesOverride } from "../src/domain/memo-agent-route";
+import { MEMO_AGENT_LEGACY_REQUEST_BYTES as PINNED_REQUEST_BYTES } from "../src/domain/memo-agent-contract";
+// Boundary fixtures stay small by pinning the original 256 KiB ceiling; production derives it from the route.
+setAgentRequestBytesOverride(PINNED_REQUEST_BYTES);
 
 const timestamp = 0;
 const usage: AssistantMessage["usage"] = {

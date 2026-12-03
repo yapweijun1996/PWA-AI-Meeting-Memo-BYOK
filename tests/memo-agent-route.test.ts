@@ -9,6 +9,10 @@ import {
   assertAgentTransport,
   streamAgentRoute,
 } from "../src/providers/memo-agent-transport";
+import { setAgentRequestBytesOverride } from "../src/domain/memo-agent-route";
+import { MEMO_AGENT_LEGACY_REQUEST_BYTES as PINNED_REQUEST_BYTES } from "../src/domain/memo-agent-contract";
+// Boundary fixtures stay small by pinning the original 256 KiB ceiling; production derives it from the route.
+setAgentRequestBytesOverride(PINNED_REQUEST_BYTES);
 
 const selection = { provider: "openrouter", model: "openai/gpt-6-luna" };
 const route = newAgentRoute(selection);
@@ -171,5 +175,19 @@ test("new routes take their output ceiling from the route profile, not user inpu
     const selected = AGENT_ROUTE_PROFILES[profile];
     const created = newAgentRoute({ provider: selected.provider, model: selected.model });
     expect(created.maxOutputTokens).toBe(selected.maxOutputTokens);
+  }
+});
+
+test("production request ceiling is 75% of the route's declared window and tests can pin it", async () => {
+  const { agentRequestBytes, AGENT_COMPACT_AT_RATIO, AGENT_BYTES_PER_TOKEN, setAgentRequestBytesOverride: pin } = await import("../src/domain/memo-agent-route");
+  pin(undefined);
+  try {
+    for (const profile of ["openai-luna-v1", "openrouter-luna-v1"] as const) {
+      const window = AGENT_ROUTE_PROFILES[profile].contextWindowTokens;
+      expect(agentRequestBytes({ profile })).toBe(Math.floor(window * AGENT_COMPACT_AT_RATIO * AGENT_BYTES_PER_TOKEN));
+    }
+    expect(agentRequestBytes({ profile: "openai-luna-v1" })).toBeGreaterThan(1_900_000);
+  } finally {
+    pin(256 * 1024);
   }
 });
