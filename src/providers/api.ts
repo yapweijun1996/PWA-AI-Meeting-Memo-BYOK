@@ -364,7 +364,7 @@ const generatedItem = (maxSourceIds: 5 | 100) =>
 
 const generated = (maxSourceIds: 5 | 100) =>
   z
-    .object({ items: z.array(generatedItem(maxSourceIds)).min(1).max(100) })
+    .object({ items: z.array(generatedItem(maxSourceIds)).min(0).max(100) })
     .strict();
 
 export type MemoSourceAliases =
@@ -526,7 +526,7 @@ const schema = (maxSourceIds: 5 | 100, template?: MemoTemplate) => ({
   properties: {
     items: {
       type: "array",
-      minItems: 1,
+      minItems: 0,
       maxItems: 100,
       items: {
         type: "object",

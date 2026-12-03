@@ -6,6 +6,7 @@ import { checkMemoBackupBudget } from "../storage/backup";
 import { generateMemo, ProviderError } from "../providers/api";
 import { getKey, type Selection } from "../providers/credentials";
 import { preflightProviderKey } from "../providers/key-check";
+import { classifyPaidOutcome, jobFieldsForOutcome } from "../domain/billing-outcome";
 import {
   extractionInput,
   extractionInstructions,
@@ -163,9 +164,7 @@ export async function runMemoPipeline(
               j.id === job.id
                 ? {
                     ...j,
-                    state: "completed",
-                    billing:
-                      cost === null ? "possibly_charged" : "provider_reported",
+                    ...jobFieldsForOutcome("completed", cost !== null),
                     usage,
                     requestId,
                     reportedCostUsd: cost,
@@ -191,9 +190,7 @@ export async function runMemoPipeline(
               j.id === job.id
                 ? {
                     ...j,
-                    state: uncertain ? "outcome_unknown" : "failed",
-                    billing:
-                      cost === null ? "possibly_charged" : "provider_reported",
+                    ...jobFieldsForOutcome(classifyPaidOutcome({ sent: true, successful: false, keyRejected: false, definiteFailure: !uncertain }), cost !== null),
                     usage,
                     requestId,
                     reportedCostUsd: cost,

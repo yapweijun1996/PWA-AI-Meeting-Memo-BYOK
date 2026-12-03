@@ -219,7 +219,7 @@ export const MemoPipelineSchema = z
       .array(
         z
           .object({
-            items: z.array(MemoItemSchema).min(1).max(100),
+            items: z.array(MemoItemSchema).max(100),
             quotes: z
               .array(
                 z

@@ -79,3 +79,18 @@ export function pipelineCoverage(meeting: Meeting, pipeline: Pipeline): Coverage
     cited: memo?.items.flatMap(item => item.sources),
   });
 }
+
+/** Coverage for the run that produced a memo version, when that run is still stored. */
+export function memoCoverage(meeting: Meeting, memoId: string): CoverageLedger | undefined {
+  const plan = meeting.memoAgents?.find(value => value.memoId === memoId);
+  if (plan) return agentCoverage(meeting, plan);
+  const pipeline = meeting.memoPipelines?.find(value => value.memoId === memoId);
+  try {
+    return pipeline ? pipelineCoverage(meeting, pipeline) : undefined;
+  } catch {
+    // A pipeline whose evidence can no longer be resolved has no trustworthy coverage figure.
+    return undefined;
+  }
+}
+
+export const coveragePercent = (ledger: CoverageLedger) => Math.floor(ledger.ratio * 100);

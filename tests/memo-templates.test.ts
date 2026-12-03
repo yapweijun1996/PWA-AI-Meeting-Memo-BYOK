@@ -115,3 +115,12 @@ it("orders incident events by actual event time while leaving unknown times unre
     late,
   ]);
 });
+
+it("accepts an empty result instead of forcing a filler item", () => {
+  const meeting = createMeeting();
+  meeting.segments = [segment("Small talk only.")];
+  expect(normalizeMemo({ items: [] }, meeting)).toEqual([]);
+  // Unknown fields and non-array items are still rejected.
+  expect(() => normalizeMemo({ items: "none" }, meeting)).toThrow();
+  expect(() => normalizeMemo({ items: [], extra: true }, meeting)).toThrow();
+});

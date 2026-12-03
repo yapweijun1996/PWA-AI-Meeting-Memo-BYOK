@@ -1,3 +1,4 @@
+import { memoCoverage, agentCoverage, pipelineCoverage, coveragePercent } from "../domain/coverage-ledger";
 import { ensureRestorableBackup } from "../domain/memo-review";
 import { ClientCopy } from "./ClientCopy";
 import { blueprints, factLabels, memoSpeakerLabel, MEMO_TEMPLATES, type MemoTemplate, type FactStatus } from "../domain/memo-templates";
@@ -958,6 +959,7 @@ export function MeetingWorkspace({
     unknown = m.speakers.filter((s) => !s.confirmed).length,
     pending = m.segments.filter((s) => !s.reviewed).length,
     accounting = summarizeMeetingAccounting(m.jobs);
+  const memoLedger = useMemo(() => memo ? memoCoverage(m, memo.id) : undefined, [m, memo]);
   const reviewSummary = useMemo(() => memo ? summarizeMemoReview(m, memo.id) : undefined, [m, memo]);
   const sections = memo?.template ? blueprints[memo.template].sections : [];
   const fallbackTypes = ["summary", "discussion", "decision", "action", "question", "risk"] as const;
@@ -1734,6 +1736,10 @@ export function MeetingWorkspace({
                     </div>
                   </div>
                 )}
+              {memoLedger && <p className="small muted memo-coverage" role="status">
+                {t(`Coverage: ${memoLedger.covered} of ${memoLedger.total} passages (${coveragePercent(memoLedger)}%) were read or extracted for this version; ${memoLedger.counts.cited} are cited. `, `覆盖率：此版本已读取或提取 ${memoLedger.covered} / ${memoLedger.total} 段（${coveragePercent(memoLedger)}%），其中 ${memoLedger.counts.cited} 段被引用。`)}
+                {memoLedger.counts.unread > 0 && t(`${memoLedger.counts.unread} passages were not read, so an empty section only means nothing was found in the covered part.`, `另有 ${memoLedger.counts.unread} 段未读，因此空白段落只代表已覆盖部分没有内容。`)}
+              </p>}
               <div className={`memo-list ${memoMode === "simple" ? "memo-document" : ""}`}>
                 {sectionTypes.map((sectionType) => {
                   const sectionItems = memo.items.filter(item => item.type === sectionType && (memoMode === "review" || item.review !== "rejected") && !(memoMode === "review" && priorityOnly && !reviewSummary?.priorityItemIds.includes(item.id)));
@@ -1916,7 +1922,7 @@ export function MeetingWorkspace({
         const superseded = plan.state !== "completed" && plan.sourceRevision !== m.revision;
         const card = <section className={`notice memo-plan-progress${plan.state === "blocked" ? " sand" : ""}`} key={superseded ? undefined : plan.id} aria-label={t("Selective review progress","选择性复核进度")}>
         <strong role="status">{t("Selective review","选择性复核")} · {plan.jobIds.length} {t("requests recorded","次请求已记录")}</strong>
-        <span>{t(`${plan.consulted.length}/${plan.snapshot.sourceRefs.length} passages read in local lookups; this is not full coverage or a quality score.`, `本地读取已涉及 ${plan.consulted.length}/${plan.snapshot.sourceRefs.length} 段；这不代表完整覆盖或质量评分。`)}</span>
+        <span>{(() => { const ledger = agentCoverage(m, plan); return t(`Coverage ${coveragePercent(ledger)}%: ${ledger.covered}/${ledger.total} passages read in local lookups, ${ledger.counts.unread} unread. This is not a quality score.`, `覆盖率 ${coveragePercent(ledger)}%：本地读取 ${ledger.covered}/${ledger.total} 段，${ledger.counts.unread} 段未读。这不是质量评分。`); })()}</span>
         <span>{t("State","状态")}: {uiLanguage === "zh-CN" ? ({ready:"待执行",running:"执行中",paused:"已暂停",blocked:"已停止，需核对",completed:"已完成"})[plan.state] : plan.state}</span>
         {plan.failure && <p>{translateMessage(plan.failure.message,uiLanguage)}</p>}
         {!processing && plan.state!=="completed" && plan.sourceRevision===m.revision && <Button className="button secondary" disabled={locked} onClick={()=>prepareSavedAgentConfirmation(plan.id)}>{t("Review generation plan","查看生成计划")}</Button>}
@@ -1932,6 +1938,7 @@ export function MeetingWorkspace({
         const card = <section className={`notice memo-plan-progress${p.state === "blocked" ? " sand" : ""}`} key={superseded ? undefined : p.id} aria-label={t("Long memo progress", "长纪要进度")}>
           <strong role="status">{t("Long memo", "长纪要")} · {p.results.filter(Boolean).length}/{p.chunks.length} {t("extractions saved", "步提取已保存")}</strong>
           <span>{t("State", "状态")}: {uiLanguage === "zh-CN" ? ({ready:"待执行",running:"执行中",paused:"已暂停",blocked:"已停止，需核对",completed:"已完成"})[p.state] : p.state}</span>
+          {(() => { try { const ledger = pipelineCoverage(m, p); return <span>{t(`Coverage ${coveragePercent(ledger)}%: ${ledger.covered}/${ledger.total} passages in saved extractions.`, `覆盖率 ${coveragePercent(ledger)}%：已保存提取涉及 ${ledger.covered}/${ledger.total} 段。`)}</span>; } catch { return null; } })()}
           {!processing && p.state !== "completed" && p.sourceRevision === m.revision && <Button className="button secondary" disabled={locked} onClick={() => prepareConfirmation("memo", p)}>{t("Review generation plan", "查看生成计划")}</Button>}
         </section>;
         return superseded
