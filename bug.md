@@ -14,7 +14,7 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 | Playwright Chromium desktop (450 cases, 3 workers) | 431 passed, 19 failed on first run; 18 were stale tests (fixed below), 1 still fails |
 | Playwright Chromium mobile, Pixel 7 profile (450 cases, same suite) | 94 failed; **untriaged**, see BUG-072. The suite was written for desktop |
 | Playwright WebKit | **not run**: the cloud environment cannot download WebKit and only Chromium 1243 (Playwright 1.64.1 wants 1248, worked around with a symlinked browser path) is present |
-| Pages workflow | see the end of this file for the deploy result |
+| Pages workflow | run for `5e8e0c0` completed with success (verify and publish); the earlier push `a537145` was cancelled by the newer one, as the workflow intends. `a537145` had one lint error (unused variable) that `5e8e0c0` fixed |
 
 ## Open
 
