@@ -86,6 +86,8 @@ import { MemoDateField } from "./MemoDateField";
 import { MemoGenerationConfirmation, type MemoConfirmation } from "./MemoGenerationConfirmation";
 import { SimpleMemoEvidence } from "./SimpleMemoEvidence";
 import { ContextualMemoAssistant } from "./ContextualMemoAssistant";
+import { MeetingChat } from "./MeetingChat";
+import { LiveAgentFeed } from "./LiveAgentFeed";
 import { completeMemoReview, compareMemoVersions, editMemoItem, getMemoReviewCompletion, restoreMemoVersion, summarizeMemoReview, undoMemoEdit, type MemoItemEdit } from "../domain/memo-review";
 import { SpeakerReview } from "./SpeakerReview";
 import { speakerChoice } from "./speaker-review/speaker-labels";
@@ -1203,6 +1205,7 @@ export function MeetingWorkspace({
           >
             {t("Stop waiting", "停止等待")}
           </Button>
+          <LiveAgentFeed meetingId={m.id} />
         </section>
       )}
       <Tabs className="workspace-tabs" label={t("Meeting views", "会议视图")} onValueChange={value => {
@@ -1630,6 +1633,7 @@ export function MeetingWorkspace({
               {memo ? t("Generate new version", "生成新版本") : t("Generate meeting notes", "生成会议笔记")}
             </Button>
           </header>
+          <MeetingChat meeting={m} onMeetingUpdate={saved => { latestLocallySaved.current = saved; onUpdate(saved); }} onOpenPassage={segment => { setEvidenceRefs([]); evidenceTrigger.current = document.activeElement as HTMLElement | null; setEvidence(segment); }} />
           {memo ? (
             <>
               <div className="memo-view-switch" role="group" aria-label={t("Notes view", "笔记视图")}>

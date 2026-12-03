@@ -43,6 +43,7 @@ import { streamAgentContext } from "../providers/memo-agent-context";
 import { redactMemoSse } from "../providers/memo-response-redaction";
 import { getMeeting, saveMeeting } from "../storage/repository";
 import { hasPendingAgentReceipt, retainAgentReceipt } from "./agent-recovery";
+import { liveAgentFeed } from "./agent-live-feed";
 
 import { remainingAgentRequests, agentRequestInstruction, AGENT_REQUEST_LIMIT_MESSAGE, AGENT_KEY_REJECTED_MESSAGE } from "../domain/memo-agent-requests";
 import { resolveAgentRoute } from "../domain/memo-agent-route";
@@ -435,12 +436,11 @@ export async function runAgentMemo(
           required: ["query"],
           additionalProperties: false,
         },
-        execute: async (_id, args) => ({
-          content: [
-            { type: "text", text: toolResult("search_transcript", args).text },
-          ],
-          details: null,
-        }),
+        execute: async (callId, args) => {
+          const text = toolResult("search_transcript", args).text;
+          liveAgentFeed.toolDone(callId, "search_transcript", text, false);
+          return { content: [{ type: "text", text }], details: null };
+        },
       },
       {
         name: "read_transcript_range",
@@ -457,15 +457,11 @@ export async function runAgentMemo(
           required: ["startIndex"],
           additionalProperties: false,
         },
-        execute: async (_id, args) => ({
-          content: [
-            {
-              type: "text",
-              text: toolResult("read_transcript_range", args).text,
-            },
-          ],
-          details: null,
-        }),
+        execute: async (callId, args) => {
+          const text = toolResult("read_transcript_range", args).text;
+          liveAgentFeed.toolDone(callId, "read_transcript_range", text, false);
+          return { content: [{ type: "text", text }], details: null };
+        },
       },
     ];
     let stopped: Error | undefined;
@@ -674,6 +670,7 @@ export async function runAgentMemo(
             fetch: async (input, init) => {
               if (++fetchCalls !== 1)
                 throw new Error("Automatic provider retries are disabled.");
+              liveAgentFeed.nextRequest();
               try {
                 assertAgentTransport(route, input, init);
                 if (requestSignal.aborted)
@@ -736,6 +733,7 @@ export async function runAgentMemo(
                   const { done, value } = await reader.read();
                   requestSignal.throwIfAborted();
                   if (done) break;
+                  liveAgentFeed.pushBytes(value);
                   total += value.byteLength;
                   if (total > MEMO_AGENT_RESPONSE_BYTES) {
                     void reader.cancel().catch(() => undefined);
@@ -906,7 +904,8 @@ export async function runAgentMemo(
     try {
       if (signal.aborted)
         throw new Error("Selective review paused before submission.");
-      await agent.continue();
+      liveAgentFeed.begin(meeting.id, key);
+      try { await agent.continue(); } finally { liveAgentFeed.end(); }
       if (stopped) throw stopped;
       if (
         current!.memoAgents?.find((value) => value.id === plan.id)?.state !==

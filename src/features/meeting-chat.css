@@ -1,0 +1,37 @@
+.meeting-chat { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); display: grid; }
+.meeting-chat-toggle { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; text-align: left; min-height: 44px; padding: 10px 14px; background: transparent; border: 0; color: var(--ink); }
+.meeting-chat-toggle small { grid-column: 2; color: var(--muted); }
+.meeting-chat-toggle > svg:first-child { grid-row: 1 / span 2; }
+.meeting-chat-toggle .meeting-chat-chevron { grid-row: 1 / span 2; grid-column: 3; }
+.meeting-chat-chevron { transition: transform 0.15s; }
+.meeting-chat-toggle[aria-expanded="true"] .meeting-chat-chevron, .chat-reasoning[open] > summary .meeting-chat-chevron { transform: rotate(90deg); }
+.meeting-chat-body { display: grid; gap: 10px; padding: 0 14px 14px; }
+.meeting-chat-log { display: grid; gap: 8px; align-content: start; max-height: min(60dvh, 520px); min-height: 140px; overflow: auto; padding: 4px 2px; overscroll-behavior: contain; }
+.meeting-chat-empty { display: grid; gap: 8px; color: var(--muted); }
+.meeting-chat-empty p { margin: 0; }
+.meeting-chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-row p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-user { justify-self: end; max-width: 88%; background: var(--surface-subtle); border-radius: var(--radius-card) var(--radius-card) var(--radius-evidence) var(--radius-card); padding: 8px 12px; }
+.chat-assistant { max-width: 100%; }
+.chat-assistant[data-streaming="true"] .chat-answer::after { content: "▍"; color: var(--color-accent); animation: chat-caret 1s steps(2) infinite; }
+@keyframes chat-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chat-assistant[data-streaming="true"] .chat-answer::after { animation: none; } .meeting-chat-chevron { transition: none; } }
+.chat-cite { display: inline-flex; align-items: center; min-height: 24px; margin: 0 2px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-subtle); color: var(--color-accent-text); font-size: var(--text-xs); cursor: pointer; }
+.chat-cite-missing { color: var(--muted); cursor: default; }
+.chat-reasoning { border-left: 2px solid var(--border); padding-left: 10px; color: var(--muted); }
+.chat-reasoning summary { display: flex; gap: 6px; align-items: center; cursor: pointer; list-style: none; min-height: 28px; }
+.chat-reasoning summary::-webkit-details-marker { display: none; }
+.chat-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.chat-reasoning[open] .chat-preview { display: none; }
+.chat-reasoning > p { margin: 4px 0 0; white-space: pre-wrap; font-size: var(--text-sm); }
+.chat-progress { font-size: var(--text-sm); }
+.chat-tool { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: var(--text-sm); color: var(--muted); padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-contextual-field); background: var(--surface-subtle); }
+.chat-tool code { color: var(--ink); overflow-wrap: anywhere; }
+.chat-tool[data-status="running"] .chat-tool-status { color: var(--processing-accent); }
+.chat-tool[data-status="error"] .chat-tool-status { color: var(--status-danger); }
+.meeting-chat-consent { display: flex; gap: 8px; align-items: flex-start; font-size: var(--text-sm); color: var(--muted); }
+.meeting-chat-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.meeting-chat-form textarea { font: inherit; resize: vertical; min-height: 44px; max-height: 160px; border: 1px solid var(--border-control); border-radius: var(--radius-contextual-field); padding: 8px 10px; background: var(--surface); color: var(--ink); }
+@media (max-width: 520px) { .meeting-chat-form { grid-template-columns: 1fr; } .chat-user { max-width: 100%; } }
+.live-agent-feed { grid-column: 1 / -1; display: grid; gap: 6px; max-height: 240px; overflow: auto; overscroll-behavior: contain; padding-top: 8px; border-top: 1px solid var(--processing-border); }
+.chat-reasoning summary::after { content: none; }
