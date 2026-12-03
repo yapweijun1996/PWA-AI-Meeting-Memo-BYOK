@@ -1590,7 +1590,7 @@ test("five memo templates retain versions, cited passages and a separate custome
     ["uat","UAT Memo","discussion","Test result"],
     ["client","Client Recap","action","Party"],
   ];
-  for (const [key, title, type, field] of cases) {
+  for (const [key, title, type] of cases) {
     await page.route("https://api.openai.com/v1/responses", async route => {
       const body = route.request().postDataJSON();
       expect(body.instructions).toContain(title);
