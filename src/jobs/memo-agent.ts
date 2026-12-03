@@ -590,6 +590,7 @@ export async function runAgentMemo(
         let completedWire: string | undefined;
         let preSubmissionError: unknown;
         let receivedSuccessfulHttp = false;
+        let receivedHttpResponse = false;
         const finishedOutputIndexes = new Set<number>();
         let terminalOutputCount = 0;
         let unfinishedOutput = false;
@@ -720,6 +721,7 @@ export async function runAgentMemo(
                 redirect: "error",
                 credentials: "omit",
               });
+              receivedHttpResponse = true;
               receivedSuccessfulHttp = response.ok;
               const headerId = response.headers.get("x-request-id");
               responseId = headerId === null ? null : redactAgentSecret(headerId, key).slice(0, 200);
@@ -805,7 +807,9 @@ export async function runAgentMemo(
             reportedCostUsd: null,
             message: successful
               ? "Assistant response saved. Provider charge is unknown; review the result."
-              : "Request stopped. Review the recorded outcome and provider account before a new paid attempt.",
+              : receivedHttpResponse
+                ? "Request stopped. Review the recorded outcome and provider account before a new paid attempt."
+                : "The browser reported a connection error and no provider response arrived. A blocked cross-origin or network request is possible, but the provider may still have received it. Check the provider account before a new paid attempt.",
           };
           if (successful) {
             plan.context.push({ kind: "assistant", jobId: job.id });

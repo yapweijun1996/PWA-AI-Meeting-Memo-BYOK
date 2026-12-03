@@ -423,6 +423,12 @@ test.each([400, 408, 429, 500, "disconnect", "truncated"])(
     expect(latest.memos).toHaveLength(0);
     expect(latest.jobs[0].usage).toBeNull();
     expect(JSON.stringify(latest)).not.toContain(key);
+    if (status === "disconnect") {
+      expect(latest.jobs[0].message).toContain("no provider response arrived");
+      expect(latest.memoAgents![0].failure?.message).toContain("browser reported a connection error");
+    } else {
+      expect(latest.jobs[0].message).not.toContain("no provider response arrived");
+    }
     if (status === "truncated") {
       expect(exportedReceipt(meeting.id)).toMatchObject({
         version: 1, wireResponse: 'event: response.created\ndata: {"type":"response.created","response":{"id":"synthetic"}}\n\n',
