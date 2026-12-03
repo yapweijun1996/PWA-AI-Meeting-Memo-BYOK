@@ -19,6 +19,9 @@ export default defineConfig({
     timeout: 30000,
   },
   projects: [
+    // Phone-width acceptance lives in tests/mobile; the desktop suite below assumes the persistent sidebar.
+    { name: "mobile-pixel", testDir: "./tests/mobile", use: { ...devices["Pixel 7"] } },
+    { name: "mobile-small", testDir: "./tests/mobile", use: { ...devices["iPhone SE"], defaultBrowserType: "chromium" } },
     { name: "chromium", grepInvert: nativeClock, use: { ...devices["Desktop Chrome"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
     // The native-clock measurement must not compete with other browser workloads.

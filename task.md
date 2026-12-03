@@ -6,10 +6,10 @@ Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improv
 - [x] AUD02 — Full Chromium desktop e2e (450 cases) and a Pixel 7 run of the same suite. WebKit unavailable in the audit sandbox.
 - [x] AUD03 — Repair 18 stale browser tests left behind by the unified memo pipeline (BUG-064); 24/24 affected cases pass.
 - [ ] AUD04 — Investigate the reproducible 60 s timeout in `speaker-review.spec.ts:2797` (BUG-065).
-- [ ] AUD05 — Triage the 94 mobile-viewport failures and decide which are real layout defects (BUG-072, IMP-030).
-- [ ] AUD06 — Run the full browser suite on `main` on a schedule (IMP-028) and size fixtures from product constants (IMP-029).
-- [ ] AUD07 — Harden the key probe (BUG-066, IMP-032) and the chat accounting/lock/compaction gaps (BUG-067, BUG-068, IMP-033).
-- [ ] AUD08 — Mark gap-merged memos explicitly and complete the model window table (BUG-069, BUG-070, IMP-034).
+- [x] AUD05 — Triage the mobile-viewport failures (BUG-072: ~70 desktop-only selectors, ~12 open) and add the phone suite `tests/mobile` (`npm run test:e2e:mobile`).
+- [x] AUD06 — Nightly full browser/catalogue/PWA run on `main` (never deploys); fixtures still to be sized from product constants (IMP-029).
+- [x] AUD07 — Harden the key probe (BUG-066) and the chat overlap/lock and history cap (BUG-067, BUG-068). Still open: per-message chat cost accounting, 75% compaction.
+- [ ] AUD08 — Gap-merged memos are now marked explicitly (BUG-069 fixed); still to do: complete the model window table (BUG-070).
 - [ ] AUD09 — Owner-authorized real-provider smoke run with usage and prompt-cache evidence (IMP-035); WebKit and physical-device acceptance remain open under REL02.
 - [ ] AUD10 — 75% window-based compaction for Pi, unchanged from the open item carried over from 2026-12-03 planning.
 

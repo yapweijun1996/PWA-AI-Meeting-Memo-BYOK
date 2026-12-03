@@ -15,6 +15,7 @@
     "benchmark:playback": "node --experimental-strip-types scripts/benchmark-playback.mjs",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:mobile": "playwright test --project=mobile-pixel --project=mobile-small",
     "test:pwa": "node scripts/test-update.mjs",
     "check:artifact": "node scripts/check-artifact.mjs",
     "check:ssot": "node scripts/check-ssot.mjs",
