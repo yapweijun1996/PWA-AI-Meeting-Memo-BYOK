@@ -11,6 +11,9 @@ import { classifyPaidOutcome, jobFieldsForOutcome, KEY_REJECTED_MESSAGE } from "
 import {
   extractionInput,
   extractionInstructions,
+  mergeInput,
+  mergeInstructions,
+  synthesisSources,
   pipelineMeeting,
   needsMemoBillingReview,
   synthesisInput,
@@ -90,14 +93,19 @@ export async function runMemoPipeline(
     // Free pre-send key check so a rejected key never produces a possibly-charged receipt.
     if ((await preflightProviderKey(selection.provider, key)).kind === "invalid")
       throw new Error(KEY_REJECTED_MESSAGE);
-    for (let index = 0; index <= p.chunks.length; index++) {
-      if (index < p.chunks.length && p.results[index]) continue;
+    // Steps run in order: extraction chunks, then merge groups (long plans only), then one synthesis.
+    const extractCount = p.chunks.length;
+    const mergeCount = p.merges?.length ?? 0;
+    const finalIndex = extractCount + mergeCount;
+    for (let index = 0; index <= finalIndex; index++) {
+      if (index < extractCount && p.results[index]) continue;
+      if (index >= extractCount && index < finalIndex && p.merges![index - extractCount]) continue;
       if (signal.aborted) {
         p.state = "paused";
         await persist(checkpoint);
         throw new Error("Memo plan paused. Saved steps were retained.");
       }
-      if (index === p.chunks.length && extractionItems(p).length === 0) {
+      if (index === finalIndex && synthesisSources(p).every(result => !result?.items.length)) {
         // Nothing was extracted anywhere: record an empty memo without a paid synthesis request.
         const source = pipelineMeeting(m, p);
         await persist(value => completeWithoutSynthesis(value, p.id, source, p.model));
@@ -106,11 +114,11 @@ export async function runMemoPipeline(
       }
       const frozen = pipelineMeeting(m, p);
       const leaf =
-        index < p.chunks.length ? extractionInput(m, p, index) : frozen;
-      // Validate the entire synthesis payload before recording a submitted attempt.
+        index < extractCount ? extractionInput(m, p, index) : frozen;
+      // Validate the entire merge or synthesis payload before recording a submitted attempt.
       let prepared;
       try {
-        prepared = index === p.chunks.length ? synthesisInput(p) : undefined;
+        prepared = index === finalIndex ? synthesisInput(p) : index >= extractCount ? mergeInput(p, index - extractCount) : undefined;
       } catch (error) {
         p.state = "blocked";
         await persist(checkpoint);
@@ -130,7 +138,7 @@ export async function runMemoPipeline(
         provider: p.provider,
         model: p.model,
         outputLanguage: p.outputLanguage ?? "meeting",
-        message: `Memo step ${index + 1}/${p.chunks.length + 1}. Keep this page open.`,
+        message: `Memo step ${index + 1}/${finalIndex + 1}. Keep this page open.`,
         estimateUsd: null,
       };
       p.state = "running";
@@ -156,7 +164,9 @@ export async function runMemoPipeline(
           },
           selection,
           prepared,
-          prepared
+          prepared && index < finalIndex
+            ? mergeInstructions()
+            : prepared
             ? " Synthesize only the supplied candidate facts and their exact source quotations. Cite candidate item ids in source_segment_ids. Preserve contradictions and uncertainty; these candidates are not human-verified. Never resolve a conflict by guessing."
             : extractionInstructions(p),
           p.outputLanguage ?? "meeting",
@@ -178,7 +188,7 @@ export async function runMemoPipeline(
                     requestId,
                     reportedCostUsd: cost,
                     updatedAt: new Date().toISOString(),
-                    message: `Saved memo step ${index + 1}/${p.chunks.length + 1}.`,
+                    message: `Saved memo step ${index + 1}/${finalIndex + 1}.`,
                   }
                 : j,
             ),

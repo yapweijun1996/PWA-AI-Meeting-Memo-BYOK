@@ -36,6 +36,7 @@ const messages: Record<string, string> = {
   "Memo input needs text.": "纪要输入需要文字。",
   "A source passage cannot fit a bounded memo request.": "某个来源片段超过单次纪要请求限制。",
   "This meeting needs more than eight extraction requests. No request was sent.": "此会议需要超过八次提取请求，尚未发送任何请求。",
+  "This meeting needs more than 32 extraction requests. No request was sent.": "此会议需要超过 32 次提取请求，尚未发送任何请求。",
   "Meeting history has no capacity for the complete memo plan. Back up the meeting first.": "会议历史容量不足以保存完整纪要计划，请先备份。",
   "The memo checkpoint would exceed the safe backup budget. No request was sent.": "纪要检查点将超过安全备份容量，尚未发送请求。",
   "Extraction exceeds 8,000 characters. Results were not truncated; review the paid attempt.": "提取结果超过 8,000 字符。结果未被截断，请核对本次付费请求。",

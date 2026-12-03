@@ -1,6 +1,6 @@
 import { memoSpeakerLabel, type MemoTemplate } from "../domain/memo-templates";
 import { getMemoOutputLanguage, type Selection } from "./credentials";
-import { id, pipelineSourceSegments, MAX_JOBS, MAX_MEETING_JSON_BYTES, MAX_MEMO_ITEM_SOURCES, type Meeting, type MemoItem } from "../domain/model";
+import { id, pipelineSourceSegments, pipelineMergeCount, MEMO_MERGE_GROUP_SIZE, MEMO_PIPELINE_MAX_CHUNKS, MAX_JOBS, MAX_MEETING_JSON_BYTES, MAX_MEMO_ITEM_SOURCES, type Meeting, type MemoItem } from "../domain/model";
 import { buildMemoInput, MEMO_INPUT_MAX_CHARS, MemoInputError, type MemoInput } from "./memo-input";
 import { memoWindowChars } from "./memo-window";
 
@@ -107,15 +107,17 @@ export function planMemo(
     if (end === offset)
       throw new Error("A source passage cannot fit a bounded memo request.");
     p.chunks.push(m.segments.slice(offset, end).map((s) => s.id));
-    if (p.chunks.length > 8)
+    if (p.chunks.length > MEMO_PIPELINE_MAX_CHUNKS)
       throw new Error(
-        "This meeting needs more than eight extraction requests. No request was sent.",
+        "This meeting needs more than 32 extraction requests. No request was sent.",
       );
     offset = end;
   }
   p.results = p.chunks.map(() => null);
+  const mergeCount = pipelineMergeCount(p.chunks.length);
+  if (mergeCount) p.merges = Array.from({ length: mergeCount }, () => null);
   if (
-    m.jobs.length + p.chunks.length + 1 > MAX_JOBS ||
+    m.jobs.length + p.chunks.length + mergeCount + 1 > MAX_JOBS ||
     (m.memoPipelines?.length ?? 0) >= 30 ||
     m.memos.length >= 30
   )
@@ -160,10 +162,29 @@ export function captureExtraction(m: Meeting, items: MemoItem[]): Extraction {
   return { items, quotes: [...quotes.values()] };
 }
 
+/** Extraction results that feed merge request `index` (zero-based among merge steps). */
+export function mergeGroupResults(p: MemoPipeline, index: number) {
+  return p.results.slice(index * MEMO_MERGE_GROUP_SIZE, (index + 1) * MEMO_MERGE_GROUP_SIZE);
+}
+
+/** The saved candidate sets the final synthesis reads: merge outputs for a long plan, else extractions. */
+export function synthesisSources(p: MemoPipeline) {
+  return p.merges?.length ? p.merges : p.results;
+}
+
+export function mergeInput(p: MemoPipeline, index: number): MemoInput {
+  return factsInput(p, mergeGroupResults(p, index));
+}
+
 export function synthesisInput(p: MemoPipeline): MemoInput {
-  if (p.results.some((r) => !r))
+  return factsInput(p, synthesisSources(p));
+}
+
+function factsInput(p: MemoPipeline, sources: readonly (Extraction | null)[]): MemoInput {
+  if (sources.some((r) => !r))
     throw new Error("Complete every extraction before synthesis.");
-  const facts = p.results.flatMap((r) => r!.items);
+  const results = sources as Extraction[];
+  const facts = results.flatMap((r) => r.items);
   if (new Set(facts.map((f) => f.id)).size !== facts.length)
     throw new Error("Duplicate extraction identity.");
   // Avoid a paid synthesis that could exceed the supported expanded-citation limit.
@@ -192,12 +213,12 @@ export function synthesisInput(p: MemoPipeline): MemoInput {
       name: memoSpeakerLabel(speaker,index),
       confirmed: speaker.confirmed,
     })),
-    facts: p.results.map((result) => {
+    facts: results.map((result) => {
       const quotes = new Map(
-        result!.quotes.map((q) => [`${q.id}:${q.revision}`, q.text]),
+        result.quotes.map((q) => [`${q.id}:${q.revision}`, q.text]),
       );
       return {
-        items: result!.items.map(
+        items: result.items.map(
           ({ id, type, text, factStatus, ownerId, dueDate, dueOriginal, sources }) => ({
             id,
             type,
@@ -232,6 +253,13 @@ export function synthesisInput(p: MemoPipeline): MemoInput {
 
 /** A prompt budget, never a reason to discard a valid paid response. */
 export function extractionInstructions(p: MemoPipeline): string {
-  const budget = Math.floor((MEMO_INPUT_MAX_CHARS - 6000) / p.chunks.length);
+  // Long plans merge in groups, so each extraction gets a fixed share sized for one merge request.
+  const budget = p.merges?.length ? HIERARCHICAL_FACT_BUDGET : Math.floor((MEMO_INPUT_MAX_CHARS - 6000) / p.chunks.length);
   return ` Extract evidence-grounded candidate facts for a later synthesis step. Preserve numbers, dates, conditions, disagreements and brief replies. Return at most 100 facts. Keep the serialized candidate facts and their exact cited fragment strings within ${budget} characters in total; prefer focused citations and concise claims. This is a planning target, not permission to truncate quotations or invent evidence. These candidates remain subject to human review.`;
 }
+
+/** Serialized characters one extraction or merge may return in a hierarchical plan. */
+export const HIERARCHICAL_FACT_BUDGET = 12_000;
+
+export const mergeInstructions = () =>
+  ` Merge the supplied candidate facts from adjacent meeting sections into one deduplicated candidate set for a later step. Cite candidate item ids in source_segment_ids. Remove only true duplicates; keep contradictions, conditions, owners, dates and brief replies. Never resolve a conflict by guessing. Keep the serialized output and its exact cited fragment strings within ${HIERARCHICAL_FACT_BUDGET} characters in total; this is a planning target, not permission to drop evidence or invent facts. Candidates are not human-verified.`;

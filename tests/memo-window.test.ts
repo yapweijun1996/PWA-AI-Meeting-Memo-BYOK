@@ -20,9 +20,13 @@ test("a larger window needs fewer extraction requests and still covers every pas
     expect(plan.chunks.flat()).toEqual(meeting.segments.map(source => source.id));
 });
 
-test("a meeting beyond eight small windows is plannable with the larger window", () => {
+test("a larger window can keep a meeting within the flat eight-chunk plan", () => {
   const meeting = createMeeting();
   meeting.segments = Array.from({ length: 7000 }, (_, i) => segment(`${i}: ${"word ".repeat(20)}`));
-  expect(() => planMemo(meeting, "openai", "some-small-model")).toThrow("more than eight");
-  expect(planMemo(meeting, "openai", "gpt-6-luna")!.chunks.length).toBeLessThanOrEqual(8);
+  const small = planMemo(meeting, "openai", "some-small-model")!;
+  const large = planMemo(meeting, "openai", "gpt-6-luna")!;
+  expect(small.chunks.length).toBeGreaterThan(8);
+  expect(small.merges).toHaveLength(Math.ceil(small.chunks.length / 6));
+  expect(large.chunks.length).toBeLessThanOrEqual(8);
+  expect(large.merges).toBeUndefined();
 });

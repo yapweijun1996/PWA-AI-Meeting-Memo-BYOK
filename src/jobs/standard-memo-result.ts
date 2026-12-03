@@ -25,7 +25,7 @@ export function applyStandardMemoResult(
     const newerMemo = latest.jobs.slice(attemptIndex + 1).some(value => {
       if (value.stage !== "memo" || value.contextual || value.state !== "completed") return false;
       if (value.pipelineId) return plans.some(plan =>
-        plan.id === value.pipelineId && plan.state === "completed" && value.stepIndex === plan.chunks.length);
+        plan.id === value.pipelineId && plan.state === "completed" && value.stepIndex === plan.chunks.length + (plan.merges?.length ?? 0));
       if (value.agentId) return latest.memoAgents?.some(plan =>
         plan.id === value.agentId && plan.state === "completed" && plan.jobIds.at(-1) === value.id);
       return true;
@@ -44,6 +44,18 @@ export function applyStandardMemoResult(
       ...latest,
       memoPipelines: plans.map(value => value.id === plan.id
         ? { ...plan, state: pauseAfterExtraction ? "paused" : "running", results }
+        : value),
+    };
+  }
+  if (plan && index !== undefined && plan.merges && index < plan.chunks.length + plan.merges.length) {
+    const mergeIndex = index - plan.chunks.length;
+    if (plan.merges[mergeIndex]) throw new Error("This merge already has a saved result.");
+    const result = captureExtraction(source, items);
+    const merges = plan.merges.map((previous, i) => i === mergeIndex ? result : previous);
+    return {
+      ...latest,
+      memoPipelines: plans.map(value => value.id === plan.id
+        ? { ...plan, state: pauseAfterExtraction ? "paused" : "running", merges }
         : value),
     };
   }
@@ -70,7 +82,7 @@ export function applyStandardMemoResult(
 export function completeWithoutSynthesis(latest: Meeting, planId: string, source: Meeting, model: string): Meeting {
   const plans = latest.memoPipelines ?? [];
   const plan = plans.find(value => value.id === planId);
-  if (!plan || plan.state === "completed" || plan.results.some(result => !result || result.items.length))
+  if (!plan || plan.state === "completed" || [...plan.results, ...(plan.merges ?? [])].some(result => !result || result.items.length))
     throw new Error("Synthesis can only be skipped when every saved extraction is empty.");
   const memo = {
     id: id(), createdAt: new Date().toISOString(), sourceRevision: plan.sourceRevision,

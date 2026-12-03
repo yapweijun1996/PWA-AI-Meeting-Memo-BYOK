@@ -180,7 +180,7 @@ export const JobSchema = z
     }).strict().refine(value => value.end > value.start && value.end <= value.originalText.length && value.selectedText.trim().length > 0 && value.originalText.slice(value.start, value.end) === value.selectedText, "Invalid contextual selection." ).optional(),
   })
   .strict()
-  .refine(job => job.agentId !== undefined || job.stepIndex === undefined || job.stepIndex <= 8, "Only agent jobs may exceed pipeline step 8.");
+  .refine(job => job.agentId !== undefined || job.stepIndex === undefined || job.stepIndex <= MEMO_PIPELINE_MAX_CHUNKS + MEMO_PIPELINE_MAX_MERGES, "Only agent jobs may exceed the final pipeline step.");
 const PipelineSnapshotSchema = SnapshotSchema.extend({
   revision: z.number().int().positive(),
   languages: z.string().max(100),
@@ -203,6 +203,31 @@ export const MemoAgentPlanSchema = z.object({
   failure: z.object({kind: z.enum(["request", "limit", "result", "storage"]), message: z.string().max(500)}).strict().nullable(),
   memoId: key.nullable(),
 }).strict();
+/** Flat plans (one synthesis over every extraction) stay limited to this many chunks. */
+export const MEMO_PIPELINE_FLAT_CHUNKS = 8;
+/** Longer plans add one merge level; this bounds the extraction requests of any plan. */
+export const MEMO_PIPELINE_MAX_CHUNKS = 32;
+export const MEMO_MERGE_GROUP_SIZE = 6;
+export const MEMO_PIPELINE_MAX_MERGES = Math.ceil(MEMO_PIPELINE_MAX_CHUNKS / MEMO_MERGE_GROUP_SIZE);
+/** Number of merge requests a plan of this many extraction chunks needs (0 for a flat plan). */
+export const pipelineMergeCount = (chunks: number) =>
+  chunks > MEMO_PIPELINE_FLAT_CHUNKS ? Math.ceil(chunks / MEMO_MERGE_GROUP_SIZE) : 0;
+const PipelineResultSchema = z
+  .object({
+    items: z.array(MemoItemSchema).max(100),
+    quotes: z
+      .array(
+        z
+          .object({
+            id: transcriptId,
+            revision: z.number().int().positive(),
+            text: z.string().max(20000),
+          })
+          .strict(),
+      )
+      .max(10000),
+  })
+  .strict();
 export const MemoPipelineSchema = z
   .object({
     id: key,
@@ -214,28 +239,10 @@ export const MemoPipelineSchema = z
     template: z.enum(MEMO_TEMPLATES).optional(),
     snapshot: z.union([PipelineSnapshotSchema, ReferencedPipelineSnapshotSchema]),
     state: z.enum(["ready", "running", "paused", "blocked", "completed"]),
-    chunks: z.array(z.array(transcriptId).min(1).max(20000)).min(1).max(8),
-    results: z
-      .array(
-        z
-          .object({
-            items: z.array(MemoItemSchema).max(100),
-            quotes: z
-              .array(
-                z
-                  .object({
-                    id: transcriptId,
-                    revision: z.number().int().positive(),
-                    text: z.string().max(20000),
-                  })
-                  .strict(),
-              )
-              .max(10000),
-          })
-          .strict()
-          .nullable(),
-      )
-      .max(8),
+    chunks: z.array(z.array(transcriptId).min(1).max(20000)).min(1).max(MEMO_PIPELINE_MAX_CHUNKS),
+    results: z.array(PipelineResultSchema.nullable()).max(MEMO_PIPELINE_MAX_CHUNKS),
+    // Hierarchical merge results, present only for long plans that exceed the flat chunk limit.
+    merges: z.array(PipelineResultSchema.nullable()).max(MEMO_PIPELINE_MAX_MERGES).optional(),
     memoId: key.nullable(),
   })
   .strict();
@@ -500,13 +507,14 @@ export function validateMeeting(value: unknown): Meeting {
       throw new Error("Pipeline sources do not match meeting evidence.");
     if (
       pipeline.sourceRevision !== pipeline.snapshot.revision ||
-      pipeline.results.length !== pipeline.chunks.length
+      pipeline.results.length !== pipeline.chunks.length ||
+      (pipeline.merges?.length ?? 0) !== pipelineMergeCount(pipeline.chunks.length)
     )
       throw new Error("Invalid memo pipeline checkpoint.");
     if (
       pipeline.state === "completed" &&
       (!pipeline.memoId ||
-        pipeline.results.some((r) => !r) ||
+        pipeline.results.some((r) => !r) || (pipeline.merges ?? []).some((r) => !r) ||
         !m.memos.some(
           (v) =>
             v.id === pipeline.memoId && v.template === pipeline.template &&
@@ -525,7 +533,7 @@ export function validateMeeting(value: unknown): Meeting {
       core.some((v, i) => v !== snapshotSegments[i].id)
     )
       throw new Error("Invalid pipeline source coverage.");
-    for (const result of pipeline.results) {
+    for (const result of [...pipeline.results, ...(pipeline.merges ?? [])]) {
       if (!result) continue;
       for (const item of result.items)
         if (item.sources.some((s) => !captured.has(ref(s))))

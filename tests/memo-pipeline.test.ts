@@ -100,12 +100,12 @@ test("planning covers each source once, retains boundary context and makes no ne
     planMemo(
       {
         ...m,
-        segments: Array.from({ length: 60 }, () => segment("x".repeat(20000))),
+        segments: Array.from({ length: 400 }, () => segment("x".repeat(20000))),
       },
       selection.provider,
       selection.model,
     ),
-  ).toThrow("eight");
+  ).toThrow("more than 32");
 });
 
 test("multi-step generation persists attempts, original evidence and final source expansion", async () => {
@@ -944,3 +944,32 @@ test("all-empty extractions finish with an empty memo and send no synthesis requ
   expect(result.memoPipelines![0].memoId).toBe(result.memos.at(-1)!.id);
   expect(validateMeeting(JSON.parse(JSON.stringify(result))).schemaVersion).toBe(2);
 });
+
+test("a meeting beyond the flat limit merges in groups before one final synthesis", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", {});
+  const legacy = { provider: "openai" as const, model: "gpt-6-luna-legacy" };
+  const meeting = createMeeting();
+  meeting.segments = Array.from({ length: 7000 }, (_, i) => segment(`${i}: ${"word ".repeat(20)}`));
+  const m = await saveMeeting(meeting);
+  const p = planMemo(m, legacy.provider, legacy.model)!;
+  const groups = Math.ceil(p.chunks.length / 6);
+  expect(p.chunks.length).toBeGreaterThan(8);
+  const kinds: string[] = [];
+  const fetch = vi.fn(async (_url: unknown, options: { body: string }) => {
+    const request = JSON.parse(options.body);
+    const input = JSON.parse(request.input);
+    kinds.push(!input.facts ? "extract" : request.instructions.includes("Merge the supplied") ? "merge" : "synthesis");
+    return response(options.body);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const result = await runMemoPipeline(m, legacy, p);
+  expect(kinds).toEqual([...Array(p.chunks.length).fill("extract"), ...Array(groups).fill("merge"), "synthesis"]);
+  const saved = result.memoPipelines![0];
+  expect(saved.state).toBe("completed");
+  expect(saved.merges!.every(Boolean)).toBe(true);
+  expect(result.jobs.map(job => job.stepIndex)).toEqual(Array.from({ length: p.chunks.length + groups + 1 }, (_, i) => i));
+  expect(validateMeeting(JSON.parse(JSON.stringify(result))).memoPipelines).toEqual(result.memoPipelines);
+  const restored = await readBackup(new File([JSON.stringify(result)], "merged.json"));
+  expect(restored.meeting.memoPipelines).toEqual(result.memoPipelines);
+}, 120_000);
