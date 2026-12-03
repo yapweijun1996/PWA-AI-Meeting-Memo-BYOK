@@ -484,14 +484,18 @@ export function normalizeMemo(
         (!values.get("Authorized approver") || (signOff === "conditional" && !values.get("Conditions")))) {
       throw new ProviderError("The proposed sign-off lacks an approver or approval conditions. Review the source evidence.", false, true);
     }
-    const lines = section?.fields.map(([en, zh]) => {
-      let value = values.get(en) || pending;
+    // A field the model left empty is omitted rather than rendered as placeholder text;
+    // status-like fields keep the explicit pending label because absence there is meaningful.
+    const lines = section?.fields.flatMap(([en, zh]) => {
+      const supplied = values.get(en);
+      if (!supplied && en !== "Test result" && en !== "Sign-off status") return [];
+      let value = supplied || pending;
       if (en === "Test result" || en === "Sign-off status") {
         const states = en === "Test result" ? testResultLabels : signOffLabels;
         const entry = Object.entries(states).find(([key, label]) => key === value.toLowerCase() || label === value);
         value = entry ? entry[chinese ? 1 : 0] : pending;
       }
-      return (chinese ? zh : en) + ": " + value;
+      return [(chinese ? zh : en) + ": " + value];
     }) ?? [];
     const note = [item.text, ...lines].join("\n");
     if (note.length > 20000) throw new ProviderError("The generated note exceeds the editable item limit.", false, true);

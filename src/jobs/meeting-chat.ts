@@ -182,6 +182,7 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
       return (stream as (m: typeof model, c: typeof context, o: object) => ReturnType<typeof stream>)(model, context, {
         ...options,
         apiKey: key,
+        sessionId: `chat:${frozen.id}`,
         maxRetries: 0,
         reasoningEffort: route.reasoning,
         reasoningSummary: "auto",

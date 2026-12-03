@@ -40,7 +40,7 @@ it("requires cited revisions and distinguishes UAT outcome from approval", () =>
     sources: [{ id: source.id, revision: 1 }],
   });
   expect(result.text).toContain("测试状态: 通过");
-  expect(result.text).toContain("版本: 待确认");
+  expect(result.text).not.toContain("版本: 待确认");
   expect(parse({ field_values: [] }).text).toContain("测试状态: 待确认");
   expect(() => parse({ source_segment_ids: ["absent"] })).toThrow();
   expect(() =>
