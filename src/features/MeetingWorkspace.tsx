@@ -80,6 +80,7 @@ import { EvidenceSources } from "./EvidenceSources";
 import { EvidenceContext, formatEvidenceTime } from "./EvidenceContext";
 import "./evidence-layout.css";
 import "./memo-reading.css";
+import { MemoReadingText } from "./MemoReadingText";
 import { MemoEditorField } from "./MemoEditorField";
 import { MemoDateField } from "./MemoDateField";
 import { MemoGenerationConfirmation, type MemoConfirmation } from "./MemoGenerationConfirmation";
@@ -1657,10 +1658,10 @@ export function MeetingWorkspace({
                 <span>{memo.model}</span>
                 {memo.template && <strong>{t(...blueprints[memo.template].name)}</strong>}
               </div>
-              {memo.template && <div className="memo-document-section">
+              {memo.template && <div className="memo-document-section memo-header">
                 <h3>{m.title}</h3>
                 <p>{m.date} · {[...new Set([...m.attendees, ...m.speakers.map(memoSpeakerLabel)])].join(", ")}</p>
-                <strong>{completionStatus === "current" && memo.reviewCompletion?.kind === "all" && reviewSummary?.pending === 0 ? t("Final reviewed version","最终确认版") : t("Draft for review","待审核草稿")}</strong>
+                <strong className="memo-status-badge">{completionStatus === "current" && memo.reviewCompletion?.kind === "all" && reviewSummary?.pending === 0 ? t("Final reviewed version","最终确认版") : t("Draft for review","待审核草稿")}</strong>
               </div>}
               {memo.template === "client" && <ClientCopy key={memo.id} text={memo.externalCopy ?? ""} version={m.revision + ":" + memo.id}
                 disabled={processing || memo.id !== m.memos.at(-1)?.id} locked={locked} t={t}
@@ -1736,7 +1737,7 @@ export function MeetingWorkspace({
                   if (!sectionItems.length && (!section || priorityOnly && memoMode === "review")) return null;
                   return <section className="memo-document-section" key={sectionType}>
                     <h3>{section ? t(...section.name) : sectionNames[sectionType]}</h3>
-                    {!sectionItems.length && section && <p>{section.fields.map(field => t(...field)).join(" · ")} — {t("Pending confirmation","待确认")}</p>}
+                    {!sectionItems.length && section && <p className="memo-empty-state">{section.type === "decision" ? t("No decisions were recorded in this meeting.", "本次会议没有记录任何决定。") : section.type === "question" ? t("No open questions were recorded in this meeting.", "本次会议没有记录未决问题。") : t("Nothing recorded for this section.", "此部分没有记录内容。")}</p>}
                     {sectionItems.map((item) => (
                   <article
                     className={`memo-item ${memoMode === "review" ? "memo-review-item" : ""} ${item.review === "rejected" ? "rejected" : ""}`}
@@ -1760,7 +1761,7 @@ export function MeetingWorkspace({
                       <span className="small muted">{uiLanguage === "zh-CN" ? ({ pending: "待审阅", accepted: "已接受", rejected: "已拒绝", edited: "已编辑" } as const)[item.review] : item.review}</span>
                     {memoMode === "review" && (reviewSummary?.priorityReasons[item.id]?.length ?? 0) > 0 && <span className="memo-priority small">{t("Suggested review", "建议核实")} · {reviewSummary!.priorityReasons[item.id].map(reason => priorityNames[reason]).join(" · ")} · {t("rule-based", "基于规则")}</span>}
                     </div>
-                    {memoMode === "simple" && !editingNotes.has(`${memo.id}:${item.id}`) ? <p className="memo-reading-text">{item.text}</p> : <MemoEditorField
+                    {memoMode === "simple" && !editingNotes.has(`${memo.id}:${item.id}`) ? <MemoReadingText text={item.text} structured={item.type === "action"} /> : <MemoEditorField
                       key={`${memo.id}:${item.id}`}
                       label={uiLanguage === "zh-CN" ? `${({ summary: "摘要", discussion: "讨论", decision: "决定", action: "行动", question: "问题", risk: "风险" } as const)[item.type]}笔记` : `${item.type} note`}
                       value={item.text}
@@ -1781,7 +1782,7 @@ export function MeetingWorkspace({
                     </div>}
                     {memoSelection?.memoId === memo.id && memoSelection.itemId === item.id && memoSelection.end > memoSelection.start && <Button type="button" className="text-button small" disabled={locked || memo.id !== m.memos.at(-1)?.id || memoSelection.originalText !== item.text || memoSelection.end - memoSelection.start > 4000} onMouseDown={event => event.preventDefault()} onClick={() => setAssistantSelection(memoSelection)}>{t("Improve selected text with AI", "用 AI 优化所选文字")}</Button>}
                     {item.review === "edited" && <p className="memo-unverified small">{t("Edited text needs evidence review; previous citations have not verified it.", "内容已修改，原引用尚未验证此内容，请重新核对。")}</p>}
-                    {item.type === "action" && memoMode === "simple" && !editingNotes.has(`${memo.id}:${item.id}`) && <p className="memo-action-summary">{t("Owner", "负责人")}: {m.speakers.find(speaker => speaker.id === item.ownerId)?.name || (memo?.template ? t("Pending confirmation", "待确认") : t("Unspecified", "未指定"))} · {t("Due date", "截止日期")}: {item.dueDate || (memo?.template ? t("Pending confirmation", "待确认") : t("Unspecified", "未指定"))}</p>}
+                    {item.type === "action" && memoMode === "simple" && !editingNotes.has(`${memo.id}:${item.id}`) && !/^\s*(Assignee|Owner|Deadline|Due|负责人|截止)/mi.test(item.text) && <p className="memo-action-summary">{t("Owner", "负责人")}: {m.speakers.find(speaker => speaker.id === item.ownerId)?.name || (memo?.template ? t("Pending confirmation", "待确认") : t("Unspecified", "未指定"))} · {t("Due date", "截止日期")}: {item.dueDate || (memo?.template ? t("Pending confirmation", "待确认") : t("Unspecified", "未指定"))}</p>}
                     {item.type === "action" && (memoMode === "review" || editingNotes.has(`${memo.id}:${item.id}`)) && (
                       <div className="action-fields">
                         <label>
