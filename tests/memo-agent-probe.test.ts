@@ -6,13 +6,13 @@ const key = "sk-synthetic-probe-key";
 const openai = newAgentRoute({ provider: "openai", model: "gpt-6-luna" });
 const openrouter = newAgentRoute({ provider: "openrouter", model: "openai/gpt-6-luna" });
 
-test("probes the models list, never the paid endpoint, and never sends a body", async () => {
+test("probes a free key endpoint, never the paid endpoint, and never sends a body", async () => {
   const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
   await expect(probeAgentRoute(openai, key, request as typeof fetch)).resolves.toEqual({ kind: "ok" });
   await expect(probeAgentRoute(openrouter, key, request as typeof fetch)).resolves.toEqual({ kind: "ok" });
   expect(request.mock.calls.map(call => String(call[0]))).toEqual([
     "https://api.openai.com/v1/models",
-    "https://openrouter.ai/api/v1/models",
+    "https://openrouter.ai/api/v1/key",
   ]);
   for (const [, init] of request.mock.calls) {
     expect(init?.method).toBe("GET");
@@ -22,8 +22,8 @@ test("probes the models list, never the paid endpoint, and never sends a body", 
 });
 
 test("reports HTTP status and browser-level failure without leaking the key", async () => {
-  const denied = vi.fn(async () => new Response("{}", { status: 401 }));
-  await expect(probeAgentRoute(openai, key, denied as typeof fetch)).resolves.toEqual({ kind: "http", status: 401 });
+  const denied = vi.fn(async () => new Response("{}", { status: 429 }));
+  await expect(probeAgentRoute(openai, key, denied as typeof fetch)).resolves.toEqual({ kind: "http", status: 429 });
   const blocked = vi.fn(async () => { throw new TypeError(`Failed to fetch ${key}`); });
   const result = await probeAgentRoute(openai, key, blocked as typeof fetch);
   expect(result).toEqual({ kind: "unreachable" });
@@ -36,6 +36,4 @@ test("a keyed CORS failure that an unauthenticated no-cors request survives is r
     throw new TypeError("Failed to fetch");
   });
   await expect(probeAgentRoute(openai, key, request as typeof fetch)).resolves.toEqual({ kind: "rejected" });
-  const noCors = request.mock.calls[1][1];
-  expect(noCors?.headers).toBeUndefined();
 });

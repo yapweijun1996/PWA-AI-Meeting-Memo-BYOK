@@ -38,12 +38,13 @@ import {
   readAgentReportedUsage,
 } from "../providers/agent-record";
 import { normalizeMemo } from "../providers/api";
+import { checkProviderKey } from "../providers/key-check";
 import { streamAgentContext } from "../providers/memo-agent-context";
 import { redactMemoSse } from "../providers/memo-response-redaction";
 import { getMeeting, saveMeeting } from "../storage/repository";
 import { hasPendingAgentReceipt, retainAgentReceipt } from "./agent-recovery";
 
-import { remainingAgentRequests, agentRequestInstruction, AGENT_REQUEST_LIMIT_MESSAGE } from "../domain/memo-agent-requests";
+import { remainingAgentRequests, agentRequestInstruction, AGENT_REQUEST_LIMIT_MESSAGE, AGENT_KEY_REJECTED_MESSAGE } from "../domain/memo-agent-requests";
 import { resolveAgentRoute } from "../domain/memo-agent-route";
 
 const encoder = new TextEncoder();
@@ -591,6 +592,7 @@ export async function runAgentMemo(
         let preSubmissionError: unknown;
         let receivedSuccessfulHttp = false;
         let receivedHttpResponse = false;
+        let httpStatus = 0;
         const finishedOutputIndexes = new Set<number>();
         let terminalOutputCount = 0;
         let unfinishedOutput = false;
@@ -722,6 +724,7 @@ export async function runAgentMemo(
                 credentials: "omit",
               });
               receivedHttpResponse = true;
+              httpStatus = response.status;
               receivedSuccessfulHttp = response.ok;
               const headerId = response.headers.get("x-request-id");
               responseId = headerId === null ? null : redactAgentSecret(headerId, key).slice(0, 200);
@@ -795,10 +798,14 @@ export async function runAgentMemo(
           // A terminal Responses event can contain output the SDK never reconstructed.
           const successful = result.stopReason !== "error" && result.stopReason !== "aborted" &&
             !unfinishedOutput && decoded.content.length >= terminalOutputCount;
+          // A 401 is an authentication failure and cannot be billed. Browsers hide OpenAI's 401 behind a
+          // network error (no CORS headers), so confirm it with the free key check before claiming it.
+          const keyRejected = !successful && (httpStatus === 401 ||
+            (!receivedHttpResponse && !requestSignal.aborted && (await checkProviderKey(plan.provider, key)).kind === "invalid"));
           const updated: Job = {
             ...job,
-            state: successful ? "completed" : "outcome_unknown",
-            billing: "possibly_charged",
+            state: successful ? "completed" : keyRejected ? "failed" : "outcome_unknown",
+            billing: keyRejected ? "not_submitted" : "possibly_charged",
             requestId: responseId,
             updatedAt: new Date().toISOString(),
             assistantRecord: record,
@@ -807,7 +814,9 @@ export async function runAgentMemo(
             reportedCostUsd: null,
             message: successful
               ? "Assistant response saved. Provider charge is unknown; review the result."
-              : receivedHttpResponse
+              : keyRejected
+                ? AGENT_KEY_REJECTED_MESSAGE
+                : receivedHttpResponse
                 ? "Request stopped. Review the recorded outcome and provider account before a new paid attempt."
                 : "The browser reported a connection error and no provider response arrived. The most common cause is a rejected API key (a 401 has no CORS headers, so the browser hides it); a blocked network request is also possible. The provider may still have received it. Check the key and provider account before a new paid attempt.",
           };

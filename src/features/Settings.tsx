@@ -29,6 +29,7 @@ import {
   type Stage,
 } from "../providers/credentials";
 import { translateMessage } from "../ui-messages";
+import { KeyTestButton } from "./settings/KeyTestButton";
 import { SpeakerModelSettings } from "./SpeakerModelSettings";
 import { StorageMonitor } from "./StorageMonitor";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
@@ -321,6 +322,7 @@ export function Settings() {
                 aria-label={t("OpenRouter API key", "OpenRouter API 密钥")}
               />
             </Field>
+            <KeyTestButton provider="openrouter" value={openrouter} disabled={saving} t={t} />
           </div>
           <div className="connection">
             <div className="connection-heading">
@@ -351,6 +353,7 @@ export function Settings() {
                 aria-label={t("OpenAI API key", "OpenAI API 密钥")}
               />
             </Field>
+            <KeyTestButton provider="openai" value={openai} disabled={saving} t={t} />
           </div>
           <div className="connection">
             <h3>{t("Recommended preset", "推荐预设")}</h3>

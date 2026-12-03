@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   "Could not prepare selective review.": "无法准备选择性复核。",
   "The standard memo plan is unavailable.": "常规纪要计划目前不可用。",
   "Request stopped. Review the recorded outcome and provider account before a new paid attempt.": "请求已停止。再次付费提交前，请核对记录的结果和服务商账户。",
+  "The API key was rejected (invalid, expired or for the wrong project). No charge was made. Update the key in Settings, then try again.": "API 密钥无效（无效、已过期或项目不对），未扣费。请在设置中更新密钥后重试。",
   "Selective review paused. Saved responses were retained.": "选择性复核已暂停，已保存的回应仍保留。",
   "Selective review paused. Saved steps were retained.": "选择性复核已暂停，已保存的步骤仍保留。",
   "The review cited a passage it did not read. Its original response is saved for inspection.": "复核引用了未读取的段落，原始回应已保留供检查。",

@@ -3,6 +3,8 @@ import type { MemoAgentPlan } from "./model";
 
 export const AGENT_REQUEST_LIMIT_MESSAGE = "The 100-request limit for this review was reached. Saved responses remain available; no new request was sent.";
 
+export const AGENT_KEY_REJECTED_MESSAGE = "The API key was rejected (invalid, expired or for the wrong project). No charge was made. Update the key in Settings, then try again.";
+
 /** The validated, append-only job references also count failed or interrupted attempts. */
 export function remainingAgentRequests(plan: Pick<MemoAgentPlan, "jobIds">): number {
   return Math.max(0, MEMO_AGENT_MAX_REQUESTS - plan.jobIds.length);

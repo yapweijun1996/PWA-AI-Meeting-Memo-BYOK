@@ -28,6 +28,9 @@ import { MEMO_AGENT_REQUEST_BYTES, MEMO_AGENT_RESPONSE_BYTES } from "../src/doma
 
 const selection = { provider: "openai" as const, model: "gpt-6-luna" };
 const key = "sk-synthetic-agent-unit-key";
+/** Paid provider requests only; the free key check may add GET calls after a failure. */
+const paidCalls = (mock: { mock: { calls: unknown[][] } }) =>
+  mock.mock.calls.filter(([input]) => /\/(responses|chat\/completions)$/.test(String(input))).length;
 const redaction = "[redacted provider key]";
 const meetingIds: string[] = [];
 function exportedReceipt(meetingId: string) {
@@ -415,7 +418,7 @@ test.each([400, 408, 429, 500, "disconnect", "truncated"])(
     vi.stubGlobal("fetch", request);
     await expect(runAgentMemo(meeting, plan, key, signal)).rejects.toThrow();
     const latest = validateMeeting((await getMeeting(meeting.id))!);
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(paidCalls(request)).toBe(1);
     expect(latest.jobs).toHaveLength(1);
     expect(latest.jobs[0].state).toBe("outcome_unknown");
     expect(latest.jobs[0].billing).toBe("possibly_charged");
@@ -439,9 +442,29 @@ test.each([400, 408, 429, 500, "disconnect", "truncated"])(
     await expect(
       runAgentMemo(latest, latest.memoAgents![0], key, signal),
     ).rejects.toThrow("previous paid outcome");
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(paidCalls(request)).toBe(1);
   },
 );
+
+test.each(["readable", "hidden"])("a %s 401 is recorded as a rejected key with no charge and no retry", async (mode) => {
+  const { meeting, plan, signal } = await setup();
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/v1/models") || init?.mode === "no-cors") {
+      if (init?.mode === "no-cors") return new Response(null);
+      throw new TypeError("Failed to fetch");
+    }
+    if (mode === "hidden") throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify({ error: { message: "Incorrect API key" } }), { status: 401 });
+  });
+  vi.stubGlobal("fetch", request);
+  await expect(runAgentMemo(meeting, plan, key, signal)).rejects.toThrow("No charge was made");
+  const latest = validateMeeting((await getMeeting(meeting.id))!);
+  expect(latest.jobs).toHaveLength(1);
+  expect(latest.jobs[0]).toMatchObject({ state: "failed", billing: "not_submitted" });
+  expect(latest.memoAgents![0].failure?.message).toContain("No charge was made");
+  expect(JSON.stringify(latest)).not.toContain(key);
+  expect(request.mock.calls.filter(([input]) => String(input).endsWith("/v1/responses"))).toHaveLength(1);
+});
 
 test("search snippets never count as consulted citations and an invalid final response is retained", async () => {
   const { meeting, plan, signal } = await setup();
@@ -741,7 +764,7 @@ test("aborting a submitted request records an unknown outcome and never continue
     runAgentMemo(meeting, plan, key, controller.signal),
   ).rejects.toThrow();
   const latest = (await getMeeting(meeting.id))!;
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(paidCalls(request)).toBe(1);
   expect(latest.jobs[0].state).toBe("outcome_unknown");
   expect(latest.jobs[0].billing).toBe("possibly_charged");
 });
@@ -774,7 +797,7 @@ test("a compacted request preserves the interrupted attempt, evidence and order 
   const saved = (await getMeeting(meeting.id))!;
   expect(saved.jobs.map(job => job.state)).toEqual(["completed", "outcome_unknown"]);
   expect(saved.memoAgents![0].context.filter(item => item.kind === "tool")).toHaveLength(1);
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(paidCalls(request)).toBe(2);
   const restored = await readBackup(new File([await backupMeeting(saved)], "compacted-interrupted.zip"));
   const copy = await saveMeeting(restored.meeting);
   const savedPlan = copy.memoAgents![0];
@@ -1086,13 +1109,13 @@ test("interrupted OpenRouter review requires explicit authorization and resumes 
   await expect(runAgentMemo(meeting, plan, key, signal)).rejects.toThrow();
   const saved = (await getMeeting(meeting.id))!;
   expect(saved.jobs.at(-1)?.state).toBe("outcome_unknown");
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(paidCalls(request)).toBe(2);
   await expect(runAgentMemo(saved, saved.memoAgents![0], key, signal)).rejects.toThrow("previous paid outcome");
   await expect(runAgentMemo(saved, { ...saved.memoAgents![0], route: { ...plan.route!, reasoning: "low" } }, key, signal, true)).rejects.toThrow("confirmed review changed");
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(paidCalls(request)).toBe(2);
   request.mockImplementation(async () => routerFinal(meeting.segments[0].id));
   const completed = await runAgentMemo(saved, saved.memoAgents![0], key, signal, true);
-  expect(request).toHaveBeenCalledTimes(3);
+  expect(paidCalls(request)).toBe(3);
   expect(completed.memoAgents![0].route).toEqual(plan.route);
   expect(completed.memoAgents![0].state).toBe("completed");
 });
@@ -1204,11 +1227,11 @@ test("a failed 100th request consumes its durable allowance while another plan h
   vi.stubGlobal("fetch", failed);
   await expect(runAgentMemo(latest, latest.memoAgents![0], key, new AbortController().signal, true)).rejects.toThrow();
   latest = (await getMeeting(meeting.id))!;
-  expect(failed).toHaveBeenCalledTimes(1);
+  expect(paidCalls(failed)).toBe(1);
   expect(latest.memoAgents![0].jobIds).toHaveLength(100);
   expect(latest.jobs.at(-1)?.state).toBe("outcome_unknown");
   await expect(runAgentMemo(latest, latest.memoAgents![0], key, new AbortController().signal, true)).rejects.toThrow("100-request limit");
-  expect(failed).toHaveBeenCalledTimes(1);
+  expect(paidCalls(failed)).toBe(1);
   latest = (await getMeeting(meeting.id))!;
   const nextPlan = planAgentMemo(latest, selection, "zh-CN");
   let nextCalls = 0;
