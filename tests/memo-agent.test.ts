@@ -1836,3 +1836,44 @@ test("a gap-fill review merges into a copy of its base memo, keeping base items 
   expect(merged.originalItems).toHaveLength(2);
   expect(saved.memos[0]).toEqual(baseMemo);
 }, 30000);
+
+test("a gap-fill review that finishes before paging through every base note is not accepted", async () => {
+  const { meeting: fresh, signal } = await setup();
+  const source = fresh.segments[0];
+  const item = (text: string) => ({
+    id: crypto.randomUUID(), type: "decision" as const, text, ownerId: null, dueDate: null, dueOriginal: null,
+    sources: [{ id: source.id, revision: source.revision }], review: "pending" as const,
+  });
+  const items = [item("First base note."), item("Second base note.")];
+  const baseMemo = {
+    id: crypto.randomUUID(), createdAt: new Date().toISOString(), sourceRevision: fresh.revision,
+    model: "OpenAI: base", items, originalItems: structuredClone(items),
+  };
+  const meeting = await saveMeeting({ ...fresh, memos: [baseMemo] });
+  const notes = items.map(value => ({ type: value.type, text: value.text }));
+  const plan = planAgentMemo(meeting, selection, "en", undefined, [[0, 0]], baseMemo.id, notes);
+  let attempt = 0;
+  // Page one holds a single note, so reading it once still leaves the second unread.
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    if (++attempt === 1) return agentSse([call({ startIndex: 0, count: 1 }, "known-1", "read_known_notes")]);
+    if (attempt === 2) return agentSse([call({ startIndex: 0, count: 1 }, "range-1")]);
+    return agentSse([final(source.id)]);
+  }));
+  await expect(runAgentMemo(meeting, plan, key, signal)).rejects.toThrow("before reading all existing notes (1 of 2 read)");
+  const saved = (await getMeeting(meeting.id))!;
+  expect(saved.memos).toHaveLength(1);
+  expect(saved.memoAgents![0]).toMatchObject({ state: "blocked", memoId: null });
+  expect(saved.memoAgents![0].failure?.message).toContain("before reading all existing notes");
+
+  // Continuing sends the correction, the model reads the remaining note and the review can finish.
+  const bodies: string[] = [];
+  let resumed = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => {
+    bodies.push(String(init.body));
+    return ++resumed === 1 ? agentSse([call({ startIndex: 1, count: 1 }, "known-2", "read_known_notes")]) : agentSse([final(source.id)]);
+  }));
+  const finished = await runAgentMemo(saved, saved.memoAgents![0], key, signal, true);
+  expect(bodies[0]).toContain("page through them with read_known_notes first");
+  expect(finished.memoAgents![0].state).toBe("completed");
+  expect(finished.memos).toHaveLength(2);
+}, 30000);

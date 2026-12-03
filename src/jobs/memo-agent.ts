@@ -290,6 +290,18 @@ export async function runAgentMemo(
       );
       if (!items.every(item => MemoItemSchema.safeParse(item).success))
         throw new Error("The final result exceeds the editable memo field limits. Its original response is saved.");
+      // A gap-fill review must have paged through every note the base version holds before it may finish.
+      if (plan.knownNotes?.length) {
+        const seen = new Set<number>();
+        for (const item of plan.context) {
+          if (item.kind !== "tool" || item.isError || item.name !== "read_known_notes") continue;
+          try {
+            for (const note of (JSON.parse(item.text) as { notes: { index: number }[] }).notes) seen.add(note.index);
+          } catch { /* A malformed saved result counts as unread. */ }
+        }
+        if (seen.size < plan.knownNotes.length)
+          throw new Error(`The review returned final notes before reading all existing notes (${seen.size} of ${plan.knownNotes.length} read). Its response is saved; continue to read the rest.`);
+      }
       const consulted = new Set(plan.consulted.map(ref));
       if (
         items.some((item) =>
@@ -360,7 +372,7 @@ export async function runAgentMemo(
           if (localOnly || plan.state === "completed") throw error;
           plan.context.push({
             kind: "user",
-            text: "The saved final result failed local validation. Read any missing evidence and return valid evidence-grounded JSON. Do not repeat unsupported claims.",
+            text: `The saved final result failed local validation. Read any missing evidence and return valid evidence-grounded JSON. Do not repeat unsupported claims.${plan.knownNotes?.length ? " If existing notes remain unread, page through them with read_known_notes first." : ""}`,
             timestamp: Date.now(),
           });
         }
