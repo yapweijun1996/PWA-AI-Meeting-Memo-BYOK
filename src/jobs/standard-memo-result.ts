@@ -62,3 +62,27 @@ export function applyStandardMemoResult(
   }
   return result;
 }
+
+/**
+ * When every saved extraction found nothing, a paid synthesis would only be asked to summarize nothing.
+ * Save an empty memo locally instead; the extraction receipts remain as the record of what was checked.
+ */
+export function completeWithoutSynthesis(latest: Meeting, planId: string, source: Meeting, model: string): Meeting {
+  const plans = latest.memoPipelines ?? [];
+  const plan = plans.find(value => value.id === planId);
+  if (!plan || plan.state === "completed" || plan.results.some(result => !result || result.items.length))
+    throw new Error("Synthesis can only be skipped when every saved extraction is empty.");
+  const memo = {
+    id: id(), createdAt: new Date().toISOString(), sourceRevision: plan.sourceRevision,
+    model: `${plan.provider === "openai" ? "OpenAI" : "OpenRouter"}: ${model} · no facts extracted`.slice(0, 100),
+    items: [] as MemoItem[], template: plan.template,
+    externalCopy: clientDraft(plan.template, []), originalItems: [] as MemoItem[],
+  };
+  const known = new Set([...latest.segments, ...latest.history].map(s => `${s.id}:${s.revision}`));
+  return {
+    ...latest,
+    memos: [...latest.memos, memo],
+    history: [...latest.history, ...source.segments.filter(s => !known.has(`${s.id}:${s.revision}`))],
+    memoPipelines: plans.map(value => value.id === planId ? { ...plan, memoId: memo.id, state: "completed" as const } : value),
+  };
+}

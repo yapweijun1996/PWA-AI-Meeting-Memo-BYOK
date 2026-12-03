@@ -2,6 +2,7 @@ import { memoSpeakerLabel, type MemoTemplate } from "../domain/memo-templates";
 import { getMemoOutputLanguage, type Selection } from "./credentials";
 import { id, pipelineSourceSegments, MAX_JOBS, MAX_MEETING_JSON_BYTES, MAX_MEMO_ITEM_SOURCES, type Meeting, type MemoItem } from "../domain/model";
 import { buildMemoInput, MEMO_INPUT_MAX_CHARS, MemoInputError, type MemoInput } from "./memo-input";
+import { memoWindowChars } from "./memo-window";
 
 export type MemoPipeline = NonNullable<Meeting["memoPipelines"]>[number];
 export type Extraction = NonNullable<MemoPipeline["results"][number]>;
@@ -82,6 +83,7 @@ export function planMemo(
     memoId: null,
   };
   const frozen = pipelineMeeting(m, p);
+  const windowChars = memoWindowChars(model);
   let offset = 0;
   while (offset < m.segments.length) {
     let end = offset;
@@ -94,7 +96,7 @@ export function planMemo(
         buildMemoInput({
           ...frozen,
           segments: frozen.segments.slice(Math.max(0, offset - 1), mid),
-        });
+        }, windowChars);
         end = mid;
         lo = mid + 1;
       } catch (error) {

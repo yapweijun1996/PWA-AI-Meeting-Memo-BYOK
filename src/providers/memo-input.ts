@@ -55,7 +55,7 @@ function rejectInput() {
  * identical. Each compact group retains a bounded, immutable source map so a
  * model citation can be expanded back to the original segment revisions.
  */
-export function buildMemoInput(m: Meeting): MemoInput {
+export function buildMemoInput(m: Meeting, limit: number = MEMO_INPUT_MAX_CHARS): MemoInput {
   if (!m.segments.length) rejectInput();
 
   // Text is preserved in full, so a raw text total above the serialized limit
@@ -66,7 +66,7 @@ export function buildMemoInput(m: Meeting): MemoInput {
   for (const source of m.segments) {
     rawTextLength += source.text.length;
     hasText ||= source.text.trim().length > 0;
-    if (rawTextLength > MEMO_INPUT_MAX_CHARS) rejectInput();
+    if (rawTextLength > limit) rejectInput();
   }
   if (!hasText) rejectInput();
 
@@ -94,7 +94,7 @@ export function buildMemoInput(m: Meeting): MemoInput {
     ...meeting,
     segments: originalGroups,
   });
-  if (originalInput.length <= MEMO_INPUT_MAX_CHARS)
+  if (originalInput.length <= limit)
     return {
       input: originalInput,
       groups: Object.freeze(
@@ -163,7 +163,7 @@ export function buildMemoInput(m: Meeting): MemoInput {
     ...meeting,
     segments: groups,
   });
-  if (input.length > MEMO_INPUT_MAX_CHARS) rejectInput();
+  if (input.length > limit) rejectInput();
 
   return {
     input,

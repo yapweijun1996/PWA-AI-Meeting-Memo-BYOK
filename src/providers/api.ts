@@ -17,6 +17,7 @@ import {
 import { getMemoOutputLanguage, getSelection, type Selection } from "./credentials";
 import {
   buildMemoInput,
+  MEMO_INPUT_MAX_CHARS,
   MemoInputError,
   type MemoInputAliases,
   type MemoInput,
@@ -585,6 +586,7 @@ export async function generateMemo(
   outputLanguage: MemoOutputLanguage = getMemoOutputLanguage(),
   template?: MemoTemplate,
   onResponse?: (body: string) => Promise<void>,
+  inputLimit: number = MEMO_INPUT_MAX_CHARS,
 ) {
   if (!key.trim())
     throw new ProviderError(
@@ -595,13 +597,13 @@ export async function generateMemo(
     throw new ProviderError("Choose a valid memo model in Settings.", false);
   let memoInput;
   try {
-    memoInput = prepared ?? buildMemoInput(m);
+    memoInput = prepared ?? buildMemoInput(m, inputLimit);
   } catch (error) {
     if (error instanceof MemoInputError)
       throw new ProviderError(error.message, false);
     throw error;
   }
-  if (memoInput.input.length > 80000) throw new ProviderError("Memo input exceeds 80,000 characters. No request was sent.", false);
+  if (memoInput.input.length > inputLimit) throw new ProviderError(`Memo input exceeds ${inputLimit.toLocaleString("en-US")} characters. No request was sent.`, false);
   const compactInstruction = memoInput.compact && !prepared
     ? " Each compact source group's text is an ordered array of original transcript fragments. Fragment boundaries do not specify whitespace or punctuation; do not invent them or infer an exact value from an ambiguous sequence. Numeric entries in a group's speakers are zero-based indices into the input speakers array; use the speaker's actual id for owner_speaker_id. Each item may cite at most five compact source groups; split claims into separate items when more than five groups are needed. When a claim crosses group boundaries, cite every relevant adjacent group and do not skip an evidence group between cited groups."
     : "";

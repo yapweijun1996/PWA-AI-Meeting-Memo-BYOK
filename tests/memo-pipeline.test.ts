@@ -100,7 +100,7 @@ test("planning covers each source once, retains boundary context and makes no ne
     planMemo(
       {
         ...m,
-        segments: Array.from({ length: 30 }, () => segment("x".repeat(20000))),
+        segments: Array.from({ length: 60 }, () => segment("x".repeat(20000))),
       },
       selection.provider,
       selection.model,
@@ -250,8 +250,10 @@ function incidentMeeting() {
 test("word-level incident saves oversized extractions and completes exactly three extractions and one synthesis", async () => {
   vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal("navigator", {});
+  // Calibrated to the original 80,000-character window, so use a model without a larger declared window.
+  const legacy = { provider: "openai" as const, model: "gpt-6-luna-legacy" };
   const m = await saveMeeting(incidentMeeting());
-  const p = planMemo(m, selection.provider, selection.model)!;
+  const p = planMemo(m, legacy.provider, legacy.model)!;
   expect(p.chunks).toHaveLength(3);
   const fetch = vi.fn(async (_url: unknown, options: { body: string }) => {
     const request = JSON.parse(options.body);
@@ -277,7 +279,7 @@ test("word-level incident saves oversized extractions and completes exactly thre
     return new Response(JSON.stringify(reply));
   });
   vi.stubGlobal("fetch", fetch);
-  const result = await runMemoPipeline(m, selection, p);
+  const result = await runMemoPipeline(m, legacy, p);
   expect(fetch).toHaveBeenCalledTimes(4);
   for (const [, options] of fetch.mock.calls.slice(0, 3)) {
     const request = JSON.parse(options.body);
@@ -922,4 +924,23 @@ test("local recovery fills in known accounting after an interruption was marked 
   expect(recovered.memos[0].items[0].text).toBe("A candidate for review.");
   expect(recovered.jobs[0].memoResponse).toContain("A candidate for review.");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("all-empty extractions finish with an empty memo and send no synthesis request", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", {});
+  const empty = () => new Response(JSON.stringify({
+    id: "synthetic-empty", status: "completed", usage: { input_tokens: 10, output_tokens: 1 },
+    output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ items: [] }) }] }],
+  }));
+  const fetch = vi.fn(async () => empty());
+  vi.stubGlobal("fetch", fetch);
+  const m = await saveMeeting(longMeeting());
+  const p = planMemo(m, selection.provider, selection.model)!;
+  const result = await runMemoPipeline(m, selection, p);
+  expect(fetch).toHaveBeenCalledTimes(p.chunks.length);
+  expect(result.memoPipelines![0].state).toBe("completed");
+  expect(result.memos.at(-1)!.items).toEqual([]);
+  expect(result.memoPipelines![0].memoId).toBe(result.memos.at(-1)!.id);
+  expect(validateMeeting(JSON.parse(JSON.stringify(result))).schemaVersion).toBe(2);
 });

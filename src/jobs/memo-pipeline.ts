@@ -1,12 +1,13 @@
-import { applyStandardMemoResult } from "./standard-memo-result";
+import { applyStandardMemoResult, completeWithoutSynthesis } from "./standard-memo-result";
 import type { MemoTemplate } from "../domain/memo-templates";
 import { id, type Meeting, type Job, type MemoItem } from "../domain/model";
 import { getMeeting, saveMeeting } from "../storage/repository";
 import { checkMemoBackupBudget } from "../storage/backup";
 import { generateMemo, ProviderError } from "../providers/api";
 import { getKey, type Selection } from "../providers/credentials";
+import { memoWindowChars } from "../providers/memo-window";
 import { preflightProviderKey } from "../providers/key-check";
-import { classifyPaidOutcome, jobFieldsForOutcome } from "../domain/billing-outcome";
+import { classifyPaidOutcome, jobFieldsForOutcome, KEY_REJECTED_MESSAGE } from "../domain/billing-outcome";
 import {
   extractionInput,
   extractionInstructions,
@@ -88,13 +89,20 @@ export async function runMemoPipeline(
     });
     // Free pre-send key check so a rejected key never produces a possibly-charged receipt.
     if ((await preflightProviderKey(selection.provider, key)).kind === "invalid")
-      throw new Error("The API key was rejected (invalid, expired or for the wrong project). No charge was made. Update the key in Settings, then try again.");
+      throw new Error(KEY_REJECTED_MESSAGE);
     for (let index = 0; index <= p.chunks.length; index++) {
       if (index < p.chunks.length && p.results[index]) continue;
       if (signal.aborted) {
         p.state = "paused";
         await persist(checkpoint);
         throw new Error("Memo plan paused. Saved steps were retained.");
+      }
+      if (index === p.chunks.length && extractionItems(p).length === 0) {
+        // Nothing was extracted anywhere: record an empty memo without a paid synthesis request.
+        const source = pipelineMeeting(m, p);
+        await persist(value => completeWithoutSynthesis(value, p.id, source, p.model));
+        p = current!.memoPipelines!.find(plan => plan.id === p.id)!;
+        break;
       }
       const frozen = pipelineMeeting(m, p);
       const leaf =
@@ -154,6 +162,7 @@ export async function runMemoPipeline(
           p.outputLanguage ?? "meeting",
           p.template,
           body => checkpointStandardReceipt(m.id, job, body, memoContext),
+          memoWindowChars(selection.model),
         );
         await persist((value) => {
           const result = applyStandardMemoResult(value, job, memoContext, items);

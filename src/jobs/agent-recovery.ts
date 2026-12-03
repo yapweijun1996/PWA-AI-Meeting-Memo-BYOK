@@ -4,6 +4,7 @@ import { checkMemoBackupBudget } from "../storage/backup";
 import { assertAgentStorageBudget } from "../providers/memo-agent-plan";
 import { applyStandardMemoResult, type StandardMemoContext } from "./standard-memo-result";
 import { buildMemoInput } from "../providers/memo-input";
+import { memoWindowChars } from "../providers/memo-window";
 import { accounting, parseStandardMemoResponse } from "../providers/api";
 
 export type PendingAgentReceipt = {
@@ -137,7 +138,7 @@ async function saveStandardReceipt(receipt: PendingStandardReceipt, includeBody:
   }
   if (includeBody && context && updated.state !== "completed") {
     try {
-      const input = context.prepared ?? buildMemoInput(context.source);
+      const input = context.prepared ?? buildMemoInput(context.source, memoWindowChars(updated.model ?? ""));
       const items = parseStandardMemoResponse(JSON.parse(memoResponse), context.source, input, context.template, updated.outputLanguage);
       value = applyStandardMemoResult(value, updated, context, items, true);
       updated.state = "completed";

@@ -50,3 +50,6 @@ export function jobFieldsForOutcome(outcome: PaidOutcome, costKnown = false): Jo
 
 /** Only these outcomes may be sent again without the user reviewing a provider account. */
 export const retriableWithoutReview = (outcome: PaidOutcome) => outcome === "not_submitted";
+
+/** One refusal message for every paid route; translated in ui-messages.ts by its exact text. */
+export const KEY_REJECTED_MESSAGE = "The API key was rejected (invalid, expired or for the wrong project). No charge was made. Update the key in Settings, then try again.";
