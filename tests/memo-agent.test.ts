@@ -424,10 +424,10 @@ test.each([400, 408, 429, 500, "disconnect", "truncated"])(
     expect(latest.jobs[0].usage).toBeNull();
     expect(JSON.stringify(latest)).not.toContain(key);
     if (status === "disconnect") {
-      expect(latest.jobs[0].message).toContain("no provider response arrived");
+      expect(latest.jobs[0].message).toContain("most common cause is a rejected API key");
       expect(latest.memoAgents![0].failure?.message).toContain("browser reported a connection error");
     } else {
-      expect(latest.jobs[0].message).not.toContain("no provider response arrived");
+      expect(latest.jobs[0].message).not.toContain("most common cause is a rejected API key");
     }
     if (status === "truncated") {
       expect(exportedReceipt(meeting.id)).toMatchObject({

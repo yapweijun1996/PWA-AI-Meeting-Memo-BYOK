@@ -29,3 +29,13 @@ test("reports HTTP status and browser-level failure without leaking the key", as
   expect(result).toEqual({ kind: "unreachable" });
   expect(JSON.stringify(result)).not.toContain(key);
 });
+
+test("a keyed CORS failure that an unauthenticated no-cors request survives is reported as a rejected key", async () => {
+  const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.mode === "no-cors") return new Response(null);
+    throw new TypeError("Failed to fetch");
+  });
+  await expect(probeAgentRoute(openai, key, request as typeof fetch)).resolves.toEqual({ kind: "rejected" });
+  const noCors = request.mock.calls[1][1];
+  expect(noCors?.headers).toBeUndefined();
+});

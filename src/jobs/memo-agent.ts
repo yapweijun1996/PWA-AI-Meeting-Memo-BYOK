@@ -809,7 +809,7 @@ export async function runAgentMemo(
               ? "Assistant response saved. Provider charge is unknown; review the result."
               : receivedHttpResponse
                 ? "Request stopped. Review the recorded outcome and provider account before a new paid attempt."
-                : "The browser reported a connection error and no provider response arrived. A blocked cross-origin or network request is possible, but the provider may still have received it. Check the provider account before a new paid attempt.",
+                : "The browser reported a connection error and no provider response arrived. The most common cause is a rejected API key (a 401 has no CORS headers, so the browser hides it); a blocked network request is also possible. The provider may still have received it. Check the key and provider account before a new paid attempt.",
           };
           if (successful) {
             plan.context.push({ kind: "assistant", jobId: job.id });

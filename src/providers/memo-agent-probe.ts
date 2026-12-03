@@ -3,6 +3,9 @@ import { AGENT_ROUTE_PROFILES, type AgentRoute } from "../domain/memo-agent-rout
 export type AgentProbeResult =
   | { kind: "ok" }
   | { kind: "http"; status: number }
+  // The keyed request failed in the browser but the server answered an unauthenticated opaque request:
+  // typically a 401 whose response has no CORS headers, which the browser reports as a network error.
+  | { kind: "rejected" }
   | { kind: "unreachable" };
 
 /**
@@ -30,6 +33,12 @@ export async function probeAgentRoute(
     void response.body?.cancel().catch(() => undefined);
     return response.ok ? { kind: "ok" } : { kind: "http", status: response.status };
   } catch {
-    return { kind: "unreachable" };
+    try {
+      // No headers and no-cors: an opaque response proves the server was reached, even if it answered 401.
+      await fetchImpl(url, { method: "GET", mode: "no-cors", cache: "no-store", redirect: "error", credentials: "omit", signal: AbortSignal.timeout(timeoutMs) });
+      return { kind: "rejected" };
+    } catch {
+      return { kind: "unreachable" };
+    }
   }
 }
