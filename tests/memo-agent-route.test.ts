@@ -165,3 +165,11 @@ test("transport policy rejects substitutions, unsupported tools and silent fallb
     }),
   ).toThrow("destination");
 });
+
+test("new routes take their output ceiling from the route profile, not user input", () => {
+  for (const profile of ["openai-luna-v1", "openrouter-luna-v1"] as const) {
+    const selected = AGENT_ROUTE_PROFILES[profile];
+    const created = newAgentRoute({ provider: selected.provider, model: selected.model });
+    expect(created.maxOutputTokens).toBe(selected.maxOutputTokens);
+  }
+});

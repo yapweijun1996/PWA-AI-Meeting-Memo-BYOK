@@ -9,6 +9,7 @@ export const AGENT_ROUTE_PROFILES = {
     api: "openai-responses",
     endpoint: "https://api.openai.com/v1/responses",
     upstream: null,
+    maxOutputTokens: 32768 as const,
   },
   "openrouter-luna-v1": {
     provider: "openrouter",
@@ -16,6 +17,7 @@ export const AGENT_ROUTE_PROFILES = {
     api: "openai-completions",
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
     upstream: "openai",
+    maxOutputTokens: 32768 as const,
   },
 } as const;
 
@@ -52,7 +54,7 @@ export function newAgentRoute(selection: Selection): AgentRoute {
     throw new Error(
       "Pi review requires a supported explicit model route. Choose a supported model in Settings.",
     );
-  return { version: 1, profile, reasoning: "high", maxOutputTokens: 32768 };
+  return { version: 1, profile, reasoning: "high", maxOutputTokens: AGENT_ROUTE_PROFILES[profile].maxOutputTokens };
 }
 
 /** Old saved OpenAI plans retain their exact execution parameters when resumed. */
