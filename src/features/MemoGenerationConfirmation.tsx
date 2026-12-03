@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { blueprints, type MemoTemplate } from "../domain/memo-templates";
 import { Button, Field } from "../components/controls";
 import { Icon } from "../components/Icon";
@@ -7,6 +8,7 @@ import type { MemoOutputLanguage } from "../domain/memo-language";
 import { memoLanguageLabel, translateUi, type UiLanguage } from "../i18n";
 import { getKey, type Selection } from "../providers/credentials";
 import { needsMemoBillingReview, type MemoPipeline } from "../providers/memo-plan";
+import { probeAgentRoute, type AgentProbeResult } from "../providers/memo-agent-probe";
 import { hasSavedAgentFinal, supportsAgentMemo } from "../providers/memo-agent-plan";
 import { translateMessage } from "../ui-messages";
 import { resolveAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
@@ -24,6 +26,19 @@ export type MemoConfirmation = {
   agentPlanError?: string;
   draftRoute?: AgentRoute;
 };
+
+function AgentConnectionCheck({ route, provider, t }: { route: AgentRoute; provider: Selection["provider"]; t: (en: string, zh: string) => string }) {
+  const [probe, setProbe] = useState<AgentProbeResult | "running" | null>(null);
+  return <div>
+    <Button type="button" className="button secondary" disabled={probe === "running"} onClick={async () => {
+      const key = getKey(provider);
+      if (!key) return;
+      setProbe("running");
+      setProbe(await probeAgentRoute(route, key));
+    }}>{t("Check browser connection (no charge)", "检查浏览器连接（不收费）")}</Button>
+    {probe && probe !== "running" && <p className="memo-confirm-hint" role="status">{probe.kind === "ok" ? t("The browser reached the provider. This lists models only; account access to the review model is not verified.", "浏览器已连上服务商。此检查只列出模型，未验证账户能否使用复核模型。") : probe.kind === "http" ? t(`The provider answered HTTP ${probe.status}. The browser connection works; check the key and account.`, `服务商返回 HTTP ${probe.status}。浏览器连接正常，请检查密钥和账户。`) : t("The browser could not reach the provider (blocked cross-origin or network request). A paid review would fail the same way.", "浏览器无法连上服务商（跨域或网络请求被拦截）。付费复核也会以同样方式失败。")}</p>}
+  </div>;
+}
 
 export function MemoGenerationConfirmation({
   meeting,
@@ -132,6 +147,7 @@ export function MemoGenerationConfirmation({
                 </select></Field>
               </div>
               {routeLocked && <p className="memo-confirm-hint">{t("Continuing the saved route and parameters. They cannot change during this review.", "将继续使用已保存的路线和参数；本轮复核中不可更换。")}</p>}
+              {!routeLocked && !missingKey && <AgentConnectionCheck route={route} provider={selection.provider} t={t} />}
               <p className="memo-confirm-hint">{t("Manual route; live account compatibility and memo quality are not benchmark-verified. Higher limits do not guarantee better results.", "手动路线；真实账户兼容性及纪要质量尚未经基准验证。更高上限不保证更好的结果。")}</p>
               {selection.provider === "openrouter" && <p className="memo-confirm-hint">{t("OpenRouter → OpenAI only. Automatic provider fallback is disabled; unavailable routes stop the review.", "仅使用 OpenRouter → OpenAI。已禁用服务商自动回退；路线不可用时会停止复核。")}</p>}
             </>}
