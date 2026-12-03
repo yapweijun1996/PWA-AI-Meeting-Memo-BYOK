@@ -66,7 +66,9 @@ export function agentCoverage(meeting: Meeting, plan: Plan): CoverageLedger {
   });
   // A merged gap-fill memo covers what its base version covered plus what the gap review read.
   const base = plan.baseMemoId ? memoCoverage(meeting, plan.baseMemoId) : undefined;
-  return base && memo?.model.includes("merged gap-fill") ? unionLedgers(own, base) : own;
+  // Versions saved before the explicit marker existed are recognised by their label.
+  const merged = !!memo && (memo.mergedFromMemoId === plan.baseMemoId || (memo.mergedFromMemoId === undefined && memo.model.includes("merged gap-fill")));
+  return base && merged ? unionLedgers(own, base) : own;
 }
 
 function unionLedgers(left: CoverageLedger, right: CoverageLedger): CoverageLedger {

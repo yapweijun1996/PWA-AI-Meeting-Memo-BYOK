@@ -5,7 +5,7 @@ import { Button } from "../components/controls";
 import { Icon } from "../components/Icon";
 import type { Meeting, Segment } from "../domain/model";
 import { applyAgentEvent, settleEntries, type ChatEntry } from "../jobs/meeting-chat-feed";
-import { isProcessing } from "../jobs/runner";
+import { beginRequest, finishRequest, isProcessing } from "../jobs/runner";
 import { getKey, getMemoOutputLanguage, getSelection } from "../providers/credentials";
 import { supportsAgentMemo } from "../providers/memo-agent-plan";
 import { translateUi } from "../i18n";
@@ -53,12 +53,19 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
     if (!question || busy) return;
     setDraft("");
     setBusy(true);
-    const aborter = new AbortController();
+    // A chat message is a running request: it blocks memo jobs and navigation guards like any paid call.
+    let aborter: AbortController;
+    try { aborter = beginRequest(meetingRef.current.id); }
+    catch (cause) {
+      setBusy(false);
+      setEntries(previous => [...previous, { id: `notice:${crypto.randomUUID()}`, kind: "notice", tone: "error", text: cause instanceof Error ? cause.message : t("Finish the current request first.", "请先等当前请求结束。") }]);
+      return;
+    }
     controller.current = aborter;
     setEntries(previous => [...previous, { id: `user:${crypto.randomUUID()}`, kind: "user", text: question }]);
     try {
       const { runMeetingChat } = await import("../jobs/meeting-chat");
-      history.current = await runMeetingChat({
+      const execute = () => runMeetingChat({
         meeting: meetingRef.current, history: history.current, question, selection, key: getKey(selection.provider),
         outputLanguage: getMemoOutputLanguage(), signal: aborter.signal,
         onEvent: (event: AgentEvent) => {
@@ -67,11 +74,19 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
         },
         onMemoSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
       });
+      // Same cross-tab lock as memo jobs, so chat and a memo run in another tab never overlap.
+      history.current = navigator.locks
+        ? await navigator.locks.request(`meeting-memo-job:${meetingRef.current.id}`, { ifAvailable: true }, lock => {
+            if (!lock) throw new Error(t("Another tab is processing this meeting.", "另一个标签页正在处理这场会议。"));
+            return execute();
+          })
+        : await execute();
     } catch (cause) {
       const message = aborter.signal.aborted ? t("Stopped.", "已停止。") : cause instanceof Error ? cause.message : t("The chat request failed.", "聊天请求失败。");
       setEntries(previous => [...settleEntries(previous), { id: `notice:${crypto.randomUUID()}`, kind: "notice", tone: aborter.signal.aborted ? "info" : "error", text: message }]);
     } finally {
       setEntries(previous => settleEntries(previous));
+      finishRequest(aborter);
       setBusy(false);
     }
   }

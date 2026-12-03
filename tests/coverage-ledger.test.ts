@@ -128,3 +128,20 @@ test("known notes page through every note beyond the old 120 limit without gaps"
   expect(() => readKnownNotes(notes, { startIndex: 301 })).toThrow();
   expect(() => readKnownNotes(notes, { startIndex: 0, extra: 1 })).toThrow();
 });
+
+test("an explicit merge marker unions coverage whatever the model label says, and an unmerged review stays alone", () => {
+  const snapshot = refs(6);
+  const make = (marker: string | undefined, model: string) => ({
+    jobs: [], history: [], segments: [],
+    memos: [
+      { id: "base", model: "x", items: [{ sources: [snapshot[0]] }] },
+      { id: "next", model, items: [{ sources: [snapshot[4]] }], ...(marker ? { mergedFromMemoId: marker } : {}) },
+    ],
+    memoAgents: [
+      { id: "a1", snapshot: { sourceRefs: snapshot }, consulted: snapshot.slice(0, 3), memoId: "base" },
+      { id: "a2", snapshot: { sourceRefs: snapshot }, consulted: snapshot.slice(3, 5), memoId: "next", baseMemoId: "base" },
+    ],
+  }) as never;
+  expect(memoCoverage(make("base", "Relabelled version"), "next")!.counts.unread).toBe(1);
+  expect(memoCoverage(make(undefined, "OpenAI: m · gap-fill review"), "next")!.counts.unread).toBe(4);
+});

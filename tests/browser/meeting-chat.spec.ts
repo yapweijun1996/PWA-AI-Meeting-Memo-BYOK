@@ -63,3 +63,39 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
   await expect(page.getByRole("dialog").locator(".evidence-text")).toHaveText(first.text);
   expect(calls).toBe(2);
 });
+
+test("a chat message counts as a running request until it finishes or is stopped", async ({ page }) => {
+  const meeting = sampleMeeting();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("https://api.openai.com/v1/responses", async route => {
+    await held;
+    await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },
+      body: sse([{ type: "message", id: "m1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Done.", annotations: [] }] }], ["Done."]) });
+  });
+  await page.goto("/PWA-AI-Meeting-Memo-BYOK/");
+  await expect(page.getByRole("heading", { name: /Your meetings/ })).toBeVisible();
+  await page.evaluate(async value => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("meeting-memo-byok-v1");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => { const db = request.result; const tx = db.transaction("meetings", "readwrite"); tx.objectStore("meetings").put(value); tx.oncomplete = () => { db.close(); resolve(); }; };
+  }), meeting);
+  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByLabel("OpenAI API key", { exact: true }).fill(key);
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
+  await page.goto(`/PWA-AI-Meeting-Memo-BYOK/#/meetings/${meeting.id}`);
+  await page.getByRole("tab", { name: /Meeting notes/ }).click();
+  await page.getByRole("button", { name: /Ask the meeting/ }).click();
+  await page.getByRole("checkbox", { name: /Transcript passages Pi reads/ }).check();
+  await page.evaluate(() => { (window as unknown as { processingEvents: number }).processingEvents = 0; window.addEventListener("memo-processing-changed", () => { (window as unknown as { processingEvents: number }).processingEvents += 1; }); });
+  await page.getByLabel("Message to Pi").fill("Anything?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  // The shared runner announced a running request, so memo jobs and navigation guards see it.
+  expect(await page.evaluate(() => (window as unknown as { processingEvents: number }).processingEvents)).toBeGreaterThan(0);
+  release();
+  await expect(page.getByRole("log").getByText("Done.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { processingEvents: number }).processingEvents)).toBeGreaterThan(1);
+});

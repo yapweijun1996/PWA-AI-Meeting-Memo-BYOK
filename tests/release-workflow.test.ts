@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 // owns scheduling semantics; these checks protect its security-critical wiring.
 const workflow = readFileSync(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-const fullCondition = "${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_full) }}";
+const fullCondition = "${{ github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_full) }}";
 const trustedPush = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
 const fastCommands = ["npm ci", "npm run lint", "npm run test:unit", "npm run check:ssot", "npm run build", "npm run check:artifact"];
 const fullCommands = ["npx playwright install --with-deps chromium webkit", "npm run test:e2e", "npm run test:catalogue", "npm run test:pwa"];
@@ -87,7 +87,10 @@ function requireEventPolicy(source: string) {
   expect(pullRequest).toBe("    branches: [main]\n");
   expect(source).toContain("      run_full:\n");
   expect(source).toContain("        type: boolean\n        default: true\n");
-  expect(source).not.toMatch(/pull_request_target|^ {2}schedule:/m);
+  expect(source).not.toMatch(/pull_request_target/);
+  // The nightly run validates main with the full suite and never publishes: publication stays push-only.
+  expect(source).toMatch(/^ {2}schedule:\n(?: {4}#.*\n)? {4}- cron: '[^']+'\n/m);
+  expect(source.split("  publish:\n")[1]).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'");
   return ignored;
 }
 

@@ -81,3 +81,16 @@ test("feed helpers summarize lookups and extract citation markers", () => {
   expect(summarizeToolResult("read_transcript_range", JSON.stringify({ excerpts: [1], next: null }), false)).toBe("1 passages read");
   expect(citedPassageIndexes("a [S3] b [S3] [S10] [x]")).toEqual([3, 10]);
 });
+
+import { trimChatHistory } from "../src/jobs/meeting-chat";
+
+test("history trimming drops whole oldest turns, keeps tool pairs and always keeps the latest turn", () => {
+  const user = (text: string) => ({ role: "user", content: text, timestamp: 0 }) as never;
+  const call = (id: string) => ({ role: "assistant", content: [{ type: "toolCall", id, name: "x", arguments: {} }] }) as never;
+  const result = (id: string) => ({ role: "toolResult", toolCallId: id, content: [{ type: "text", text: "y".repeat(500) }] }) as never;
+  const history = [user("a"), call("1"), result("1"), user("b"), call("2"), result("2"), user("c")];
+  expect(trimChatHistory(history, 10_000)).toHaveLength(7);
+  expect(trimChatHistory(history, 1000).map(m => m.role)).toEqual(["user", "assistant", "toolResult", "user"]);
+  expect(trimChatHistory(history, 1)).toEqual([history[6]]);
+  expect(trimChatHistory([], 1)).toEqual([]);
+});

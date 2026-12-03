@@ -26,23 +26,30 @@ export async function checkProviderKey(
 ): Promise<KeyCheckResult> {
   const url = CHECK_URL[provider];
   const options = { cache: "no-store", redirect: "error", credentials: "omit" } as const;
+  const keyed = () => fetchImpl(url, {
+    ...options,
+    method: "GET",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let response: Response | undefined;
   try {
-    const response = await fetchImpl(url, {
-      ...options,
-      method: "GET",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    response = await keyed();
+  } catch {
+    // One immediate retry: a transient network error must not be mistaken for a refused key.
+    try { response = await keyed(); } catch { /* fall through to the reachability probe */ }
+  }
+  if (response) {
     void response.body?.cancel().catch(() => undefined);
     if (response.ok) return { kind: "valid" };
     return response.status === 401 ? { kind: "invalid" } : { kind: "http", status: response.status };
+  }
+  // Both keyed attempts failed. Only when the server is reachable without credentials is a hidden 401 likely.
+  try {
+    await fetchImpl(url, { ...options, method: "GET", mode: "no-cors", signal: AbortSignal.timeout(timeoutMs) });
+    return { kind: "invalid" };
   } catch {
-    try {
-      await fetchImpl(url, { ...options, method: "GET", mode: "no-cors", signal: AbortSignal.timeout(timeoutMs) });
-      return { kind: "invalid" };
-    } catch {
-      return { kind: "blocked" };
-    }
+    return { kind: "blocked" };
   }
 }
 

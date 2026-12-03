@@ -345,6 +345,7 @@ export async function runAgentMemo(
               createdAt: new Date().toISOString(),
               sourceRevision: plan.sourceRevision,
               model: label,
+              ...(merged && base ? { mergedFromMemoId: base.id } : {}),
               items: finalItems,
               template: plan.template,
               externalCopy: clientDraft(plan.template, finalItems),

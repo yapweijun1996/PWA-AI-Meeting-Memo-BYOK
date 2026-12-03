@@ -16,7 +16,8 @@ test("a hidden 401 (TypeError, server reachable via no-cors) is invalid; nothing
     throw new TypeError("Failed to fetch");
   });
   await expect(checkProviderKey("openai", key, as(hidden))).resolves.toEqual({ kind: "invalid" });
-  expect(hidden.mock.calls[1][1]?.headers).toBeUndefined();
+  expect(hidden.mock.calls[2][1]?.headers).toBeUndefined();
+  expect(hidden).toHaveBeenCalledTimes(3);
   const offline = vi.fn(async () => { throw new TypeError(`Failed to fetch ${key}`); });
   const result = await checkProviderKey("openai", key, as(offline));
   expect(result).toEqual({ kind: "blocked" });
@@ -29,4 +30,11 @@ test("only the free key endpoints are called and no body is sent", async () => {
   await checkProviderKey("openrouter", key, as(request));
   expect(request.mock.calls.map(c => String(c[0]))).toEqual(["https://api.openai.com/v1/models", "https://openrouter.ai/api/v1/key"]);
   for (const [, init] of request.mock.calls) expect(init?.body).toBeUndefined();
+});
+
+test("a transient failure followed by a readable 200 is valid, not rejected", async () => {
+  let calls = 0;
+  const flaky = vi.fn(async () => { if (++calls === 1) throw new TypeError("Failed to fetch"); return new Response("{}", { status: 200 }); });
+  await expect(checkProviderKey("openrouter", key, as(flaky))).resolves.toEqual({ kind: "valid" });
+  expect(flaky).toHaveBeenCalledTimes(2);
 });

@@ -325,6 +325,8 @@ export const MeetingSchema = z
             externalCopy: z.string().max(20000).optional(),
             originalItems: z.array(MemoItemSchema).max(500).optional(),
             restoredFrom: key.optional(),
+            /** Set when this version extends an earlier version with a gap-fill review. */
+            mergedFromMemoId: key.optional(),
             reviewCompletion: z.object({
               kind: z.enum(["all", "priority"]),
               itemIds: z.array(key).min(1).max(500),

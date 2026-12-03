@@ -14,6 +14,21 @@ import { getMeeting, saveMeeting } from "../storage/repository";
 export const CHAT_MAX_REQUESTS_PER_MESSAGE = 16;
 export const CHAT_MAX_LOOKUPS_PER_MESSAGE = 40;
 const CHAT_MAX_MEMO_ITEMS = 60;
+/** Serialized-character budget for earlier turns resent with each message (about 30k tokens). */
+export const CHAT_HISTORY_MAX_CHARS = 120_000;
+
+/**
+ * Drop the oldest whole turns (a user message and everything it triggered, tool calls included) until the
+ * remaining history fits the budget. The most recent turn is always kept, and a turn is never split, so
+ * tool calls and their results stay paired.
+ */
+export function trimChatHistory(history: readonly AgentMessage[], maxChars = CHAT_HISTORY_MAX_CHARS): AgentMessage[] {
+  const starts = history.flatMap((message, index) => (message.role === "user" ? [index] : []));
+  const size = (from: number, to: number) => history.slice(from, to).reduce((sum, message) => sum + JSON.stringify(message).length, 0);
+  let first = 0;
+  while (first < starts.length - 1 && size(starts[first], history.length) > maxChars) first++;
+  return starts.length ? history.slice(starts[first]) : history.slice();
+}
 
 export interface MeetingChatRun {
   meeting: Meeting;
@@ -171,7 +186,7 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
     initialState: {
       model,
       systemPrompt: chatSystemPrompt(frozen, run.outputLanguage),
-      messages: run.history,
+      messages: trimChatHistory(run.history),
       tools,
       thinkingLevel: route.reasoning,
     },
