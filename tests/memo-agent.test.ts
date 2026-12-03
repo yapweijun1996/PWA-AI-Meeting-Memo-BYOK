@@ -1810,11 +1810,15 @@ test("a gap-fill review merges into a copy of its base memo, keeping base items 
     model: "OpenAI: base", items: [baseItem], originalItems: [structuredClone(baseItem)],
   };
   const meeting = await saveMeeting({ ...fresh, memos: [baseMemo] });
-  const plan = planAgentMemo(meeting, selection, "en", undefined, [[0, 0]], baseMemo.id);
+  const plan = planAgentMemo(meeting, selection, "en", undefined, [[0, 0]], baseMemo.id, [{ type: "decision", text: baseItem.text }]);
   expect(plan.focus).toEqual([[0, 0]]);
+  expect(plan.knownNotes).toEqual([{ type: "decision", text: "Earlier base decision." }]);
   let attempt = 0;
-  vi.stubGlobal("fetch", vi.fn(async () => (++attempt === 1 ? agentSse([call({ startIndex: 0, count: 1 })]) : agentSse([final(source.id)]))));
+  const bodies: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => { bodies.push(String(init.body)); return ++attempt === 1 ? agentSse([call({ startIndex: 0, count: 1 })]) : agentSse([final(source.id)]); }));
   const saved = await runAgentMemo(meeting, plan, key, signal);
+  // Every request carries the frozen base notes so the model can skip semantic repeats.
+  expect(bodies.every(body => body.includes("Earlier base decision.") && body.includes("in different words"))).toBe(true);
   expect(saved.memos).toHaveLength(2);
   const merged = saved.memos[1];
   expect(merged.id).toBe(saved.memoAgents![0].memoId);
