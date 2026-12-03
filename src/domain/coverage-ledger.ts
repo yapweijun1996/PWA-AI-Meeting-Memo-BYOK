@@ -1,0 +1,81 @@
+import { pipelineSourceSegments, type Meeting } from "./model";
+
+/** Per-passage coverage state, ordered by how much evidence the run gathered for it. */
+export type CoverageState = "unread" | "read" | "extracted" | "cited";
+
+export type CoverageLedger = Readonly<{
+  /** One entry per source passage in the frozen run snapshot, in transcript order. */
+  entries: readonly Readonly<{ id: string; revision: number; state: CoverageState }>[];
+  total: number;
+  counts: Readonly<Record<CoverageState, number>>;
+  /** Passages the run looked at in any way (everything above "unread"). */
+  covered: number;
+  /** covered / total, 0 for an empty snapshot. */
+  ratio: number;
+}>;
+
+type Ref = { id: string; revision: number };
+const key = (value: Ref) => `${value.id}:${value.revision}`;
+const rank: Record<CoverageState, number> = { unread: 0, read: 1, extracted: 2, cited: 3 };
+
+/**
+ * Derive a ledger from data a run already stores. Pure and read-only: it never changes a plan,
+ * a job or a memo, so recording coverage cannot alter how a review or pipeline behaves.
+ */
+export function buildCoverageLedger(input: {
+  snapshot: readonly Ref[];
+  /** Passages whose text was returned to the model (Pi range reads). */
+  read?: readonly Ref[];
+  /** Passages that belonged to a saved extraction window. */
+  extracted?: readonly Ref[];
+  /** Passages cited by items in the resulting memo. */
+  cited?: readonly Ref[];
+}): CoverageLedger {
+  const state = new Map<string, CoverageState>(input.snapshot.map(value => [key(value), "unread"]));
+  const raise = (values: readonly Ref[] | undefined, next: CoverageState) => {
+    for (const value of values ?? []) {
+      const current = state.get(key(value));
+      // Ignore references outside the snapshot, such as a passage edited after the run froze.
+      if (current !== undefined && rank[next] > rank[current]) state.set(key(value), next);
+    }
+  };
+  raise(input.read, "read");
+  raise(input.extracted, "extracted");
+  raise(input.cited, "cited");
+  const counts: Record<CoverageState, number> = { unread: 0, read: 0, extracted: 0, cited: 0 };
+  const entries = input.snapshot.map(value => {
+    const current = state.get(key(value))!;
+    counts[current]++;
+    return { id: value.id, revision: value.revision, state: current };
+  });
+  const total = entries.length;
+  const covered = total - counts.unread;
+  return { entries, total, counts, covered, ratio: total ? covered / total : 0 };
+}
+
+type Plan = NonNullable<Meeting["memoAgents"]>[number];
+type Pipeline = NonNullable<Meeting["memoPipelines"]>[number];
+
+/** Coverage of a Pi selective review: passages read through local lookups, and those its memo cites. */
+export function agentCoverage(meeting: Meeting, plan: Plan): CoverageLedger {
+  const memo = plan.memoId ? meeting.memos.find(value => value.id === plan.memoId) : undefined;
+  return buildCoverageLedger({
+    snapshot: plan.snapshot.sourceRefs,
+    read: plan.consulted,
+    cited: memo?.items.flatMap(item => item.sources),
+  });
+}
+
+/** Coverage of a chunked pipeline: passages in a saved extraction window, and those the memo cites. */
+export function pipelineCoverage(meeting: Meeting, pipeline: Pipeline): CoverageLedger {
+  // Older pipelines embed their segments; newer ones keep references that resolve through evidence.
+  const snapshot: Ref[] = pipelineSourceSegments(meeting, pipeline).map(({ id, revision }) => ({ id, revision }));
+  const owner = new Map(snapshot.map(value => [value.id, value]));
+  const memo = pipeline.memoId ? meeting.memos.find(value => value.id === pipeline.memoId) : undefined;
+  return buildCoverageLedger({
+    snapshot,
+    extracted: pipeline.chunks.flatMap((ids, index) =>
+      pipeline.results[index] ? ids.flatMap(id => owner.get(id) ?? []) : []),
+    cited: memo?.items.flatMap(item => item.sources),
+  });
+}
