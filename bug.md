@@ -1,0 +1,66 @@
+# Open bugs and audit findings (current)
+
+Audit date: 2026-12-03, baseline `3cbd7a9` on `main`. This file is the **current, short index**. The long historical register with evidence, fix directions and BUG-001…BUG-063 stays in [BUGS.md](BUGS.md); do not duplicate entries between the two. New IDs continue from BUG-064. Related plans: [improvement.md](improvement.md), [task.md](task.md).
+
+Evidence labels: **confirmed** (reproduced by running code in this audit), **source-reading** (seen in code, not reproduced at runtime), **untriaged** (observed, cause not analysed). Nothing here was run against a real provider; there is no API key in the audit environment.
+
+## Verification run summary (2026-12-03)
+
+| Check | Result |
+| --- | --- |
+| `tsc -b`, `eslint`, SSOT check, `npm audit --omit=dev` | clean (0 vulnerabilities, 49 debts within baseline) |
+| Vitest | 805/805 passed (87 files) |
+| `npm run build` + PWA build | passed (largest chunk 956 kB, above the 500 kB warning) |
+| Playwright Chromium desktop (450 cases, 3 workers) | 431 passed, 19 failed on first run; 18 were stale tests (fixed below), 1 still fails |
+| Playwright Chromium mobile, Pixel 7 profile (450 cases, same suite) | 94 failed; **untriaged**, see BUG-072. The suite was written for desktop |
+| Playwright WebKit | **not run**: the cloud environment cannot download WebKit and only Chromium 1243 (Playwright 1.64.1 wants 1248, worked around with a symlinked browser path) is present |
+| Pages workflow | see the end of this file for the deploy result |
+
+## Open
+
+### BUG-065 — "Single and rare immersive states bind semantic roles at 390px" times out
+- **Severity** test / possible UX. **Status** confirmed, reproduced in isolation on desktop Chromium (`tests/browser/speaker-review.spec.ts:2797`, exceeds 60 s even with one worker).
+- **Cause** unknown: it could be a slow fixture or an immersive-player hang at 390 px. Related to the open BUG-001 family.
+- **Next** run with trace on, find which step stalls, then fix the app or the fixture.
+
+### BUG-066 — Pre-send key probe can report a valid key as rejected
+- **Severity** UX / availability. **Status** source-reading ([key-check.ts](src/providers/key-check.ts)).
+- If the keyed GET fails for any network reason and the unauthenticated `no-cors` GET then succeeds, the result is `invalid` and the run is blocked with "key was rejected". A transient failure, a proxy that strips `Authorization`, or a CORS preflight failure all take that path. The probe also sends `Content-Type: application/json` on a GET, which forces a preflight that is not needed.
+- **Fix direction** retry the keyed request once; report `blocked` (not `invalid`) unless OpenAI's known no-CORS 401 pattern is met; drop the JSON header on GET; show a "retry check" action instead of "update the key".
+
+### BUG-067 — "Ask the meeting" chat spend is not tracked or locked
+- **Severity** billing visibility. **Status** source-reading ([meeting-chat.ts](src/jobs/meeting-chat.ts), [MeetingChat.tsx](src/features/MeetingChat.tsx)).
+- Chat requests create no `Job`, no usage or cost record and no unknown-outcome state, so spend does not appear in the meeting's accounting. The "busy" guard uses in-tab state only, so a memo pipeline running in another tab can overlap with chat. A saved `propose_memo` draft has no provider usage attached.
+- **Fix direction** record per-message usage in accounting, take the same Web Lock as the memo jobs, and say in the UI that chat is not counted if that stays so.
+
+### BUG-068 — Chat history grows without bound
+- **Severity** availability. **Status** source-reading. The whole in-memory history is resent on every turn; there is no compaction or window check, so a long chat will eventually fail at the provider with a context error. This is the same gap as the open "75% window compaction for Pi" item.
+- **Fix direction** compaction at about 75% of the declared window, shared with the Pi review path.
+
+### BUG-069 — Gap-fill coverage union keys off a display string
+- **Severity** wrong-result risk. **Status** confirmed by reading ([coverage-ledger.ts](src/domain/coverage-ledger.ts)). `agentCoverage` merges base coverage only when `memo.model.includes("merged gap-fill")`. If that label changes or is localized, merged memos silently report lower coverage.
+- **Fix direction** store an explicit `mergedFromMemoId` or `kind: "gap-merge"` field on the memo version and test it.
+
+### BUG-070 — Model window table has one entry
+- **Severity** efficiency. **Status** confirmed by reading ([memo-window.ts](src/providers/memo-window.ts)). Only `gpt-6-luna` gets the larger 105,000-character window; every other model, including other OpenRouter routes, silently uses 80,000. The value is a planning guess and has not been calibrated against recorded usage.
+
+### BUG-071 — Failure path can mask the original provider error
+- **Severity** UX / recovery. **Status** source-reading ([memo-pipeline.ts](src/jobs/memo-pipeline.ts)). The `catch` block calls `persist` before rethrowing. If that save fails (quota, concurrent write) its error replaces the provider error and the job may stay `in_flight`. Reload recovery exists and is tested, but the message the user sees will be wrong.
+- **Fix direction** wrap the recovery save, keep the original error and attach the save failure as a secondary note.
+
+### BUG-072 — Mobile viewport run is untriaged (94 failures)
+- **Severity** unknown. **Status** untriaged. Most failures are 60 s timeouts under three parallel workers; a few are desktop-only assumptions (for example `.sidebar-recent` is hidden at Pixel 7 width in `storage-monitor.spec.ts`, and the update-feedback test expects the desktop sidebar). One may be real: `memo-density.spec.ts` measured 110.8 px where it expects under 100 px.
+- **Next** run a curated mobile subset serially with one worker, separate real layout defects from desktop-only fixtures, and add an explicit mobile project (IMP-030).
+
+## Fixed in this audit
+
+### BUG-064 — Stale browser tests after the unified memo pipeline (18 cases)
+- **Severity** test-only. **Status** fixed in this commit, 24/24 affected cases pass.
+- `memo-pi-recovery.spec.ts` (13 cases) treated the new free key probe (`GET /v1/models`, `GET /api/v1/key`) as an unexpected request; the helper now answers the probe and still rejects any other call.
+- `memo-pipeline.spec.ts` capped a request at 80,000 characters although the model window is now 105,000; the size check for retained word-level data was loosened accordingly.
+- `memo-standard-recovery.spec.ts` seeded 1,500 passages, which no longer split into several chunks with the larger window; it now seeds 4,000.
+- `providers.spec.ts` (2 cases) expected "Pending confirmation" text inside the editable action note; commit `5b963ad` moved those fields into a read-only summary line.
+- **Why it mattered** these failures existed on `main` and were not detected because the Pages workflow runs the full browser suite only on pull requests and manual runs (see IMP-028).
+
+## Not a bug, but a limit of this audit
+- WebKit and physical iOS/Android were not exercised. Real-provider behavior, prompt-cache hits and live UI screenshots are still unverified.

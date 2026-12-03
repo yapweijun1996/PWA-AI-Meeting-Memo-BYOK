@@ -44,7 +44,7 @@ async function seedExtractedPlan(page: Page) {
 }
 
 async function submit(page: Page, stage: "single" | "extraction" | "synthesis" = "single") {
-  await setup(page, stage === "single" ? 2 : 1500);
+  await setup(page, stage === "single" ? 2 : 4000);
   if (stage === "synthesis") await seedExtractedPlan(page);
 
   await page.evaluate(() => {

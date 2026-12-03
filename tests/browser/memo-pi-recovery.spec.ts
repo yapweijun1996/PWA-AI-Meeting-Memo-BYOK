@@ -14,6 +14,9 @@ async function startReview(page: Page, respond: (route: Route, attempt: number) 
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin) return route.fallback();
+    // The free pre-send key check is expected; it must never carry a request body or generate tokens.
+    if (route.request().method() === "GET" && (url.href === "https://api.openai.com/v1/models" || url.href === "https://openrouter.ai/api/v1/key"))
+      return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, json: { data: [] } });
     if (url.href !== (provider === "openai" ? openAI : openRouter) || route.request().method() !== "POST") {
       unexpected.push(url.origin + url.pathname);
       return route.abort();

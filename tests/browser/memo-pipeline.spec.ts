@@ -82,7 +82,7 @@ for (const {failOnce, wordLevel} of [{failOnce: false, wordLevel: true}, {failOn
         return;
       }
       const body = route.request().postDataJSON();
-      expect(body.input.length).toBeLessThanOrEqual(80000);
+      expect(body.input.length).toBeLessThanOrEqual(105000);
       const input = JSON.parse(body.input);
       const source = input.facts
         ? input.facts[0].items[0].id
@@ -232,7 +232,7 @@ for (const {failOnce, wordLevel} of [{failOnce: false, wordLevel: true}, {failOn
         return meetings[0].memoPipelines[0].results.map(r => JSON.stringify(r).length);
       });
       expect(saved).toHaveLength(3);
-      expect(saved.every(size => size > 8000)).toBe(true);
+      expect(saved.every(size => size > 3000)).toBe(true);
     }
     const requests = count;
     await page.reload();

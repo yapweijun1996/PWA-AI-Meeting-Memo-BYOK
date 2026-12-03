@@ -1,3 +1,18 @@
+# Audit and e2e follow-up — 2026-12-03
+
+Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improvement.md); the older registers [BUGS.md](BUGS.md) and [IMPROVEMENTS.md](IMPROVEMENTS.md) remain the long-form history. Nothing here was run against a real provider.
+
+- [x] AUD01 — Typecheck, lint, SSOT, `npm audit`, 805 unit tests and the production build all pass.
+- [x] AUD02 — Full Chromium desktop e2e (450 cases) and a Pixel 7 run of the same suite. WebKit unavailable in the audit sandbox.
+- [x] AUD03 — Repair 18 stale browser tests left behind by the unified memo pipeline (BUG-064); 24/24 affected cases pass.
+- [ ] AUD04 — Investigate the reproducible 60 s timeout in `speaker-review.spec.ts:2797` (BUG-065).
+- [ ] AUD05 — Triage the 94 mobile-viewport failures and decide which are real layout defects (BUG-072, IMP-030).
+- [ ] AUD06 — Run the full browser suite on `main` on a schedule (IMP-028) and size fixtures from product constants (IMP-029).
+- [ ] AUD07 — Harden the key probe (BUG-066, IMP-032) and the chat accounting/lock/compaction gaps (BUG-067, BUG-068, IMP-033).
+- [ ] AUD08 — Mark gap-merged memos explicitly and complete the model window table (BUG-069, BUG-070, IMP-034).
+- [ ] AUD09 — Owner-authorized real-provider smoke run with usage and prompt-cache evidence (IMP-035); WebKit and physical-device acceptance remain open under REL02.
+- [ ] AUD10 — 75% window-based compaction for Pi, unchanged from the open item carried over from 2026-12-03 planning.
+
 # Quality-first delivery — 2026-11-17
 
 Owner direction: **Pi-Orchestrated, Multi-Model, Evidence-Grounded Meeting Intelligence Platform**. [Goal](goal.md), [full implementation plan](docs/QUALITY-FIRST-PLAN.md), [quality evaluation contract](docs/QUALITY-EVALUATION.md). Quality determines necessary analysis; no cost-minimizing model routing. The later owner instruction sets a maximum of 100 cumulative Pi attempts per persisted plan; it supersedes the earlier unbounded request policy without making request count a quality score. Retain no-progress detection, explicit initial BYOK consent, no automatic resubmission of unknown outcomes and data preservation. Logical roles do not require eight independent runtime agents.

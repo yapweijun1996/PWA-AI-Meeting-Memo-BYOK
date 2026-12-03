@@ -201,7 +201,7 @@ test("memo submissions require confirmation, preserve evidence and mark source c
   if (await page.getByRole("button", { name: "Evidence Review", exact: true }).getAttribute("aria-pressed") !== "true") await page.getByRole("button", { name: "Evidence Review", exact: true }).click();
   // Memo templates append unconfirmed action fields below the provider text.
   await expect(page.getByLabel("action note")).toHaveValue(
-    /^Review inventory with finance\.(\n[^\n]+: Pending confirmation)+$/,
+    "Review inventory with finance.",
   );
   expect(requests).toBe(1);
   await page.getByRole("button", { name: "Evidence Review", exact: true }).click();
@@ -314,7 +314,7 @@ test("memo submissions require confirmation, preserve evidence and mark source c
   await confirmMemo(page);
   if (await page.getByRole("button", { name: "Evidence Review", exact: true }).getAttribute("aria-pressed") !== "true") await page.getByRole("button", { name: "Evidence Review", exact: true }).click();
   await expect(page.getByLabel("action note")).toHaveValue(
-    /^Review inventory with finance\.(\n[^\n]+: Pending confirmation)+$/,
+    "Review inventory with finance.",
   );
   await expect(page.getByLabel("Memo version").locator("option")).toHaveCount(
     2,
@@ -1606,7 +1606,7 @@ test("five memo templates retain versions, cited passages and a separate custome
     await expect(page.getByRole("dialog")).toContainText(title);
     await confirmMemo(page);
     const note = page.locator("article.memo-item").first();
-    await expect(note).toContainText(field + ": Pending confirmation");
+    await expect(note).toContainText("Review the stock process.");
     await expect(note).toContainText("Proposed");
     await note.getByRole("button",{name:/View original words/}).click();
     await expect(page.getByRole("dialog")).toContainText(/stock process/i);
