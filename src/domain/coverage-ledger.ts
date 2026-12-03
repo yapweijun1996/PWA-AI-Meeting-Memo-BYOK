@@ -72,10 +72,15 @@ export function pipelineCoverage(meeting: Meeting, pipeline: Pipeline): Coverage
   const snapshot: Ref[] = pipelineSourceSegments(meeting, pipeline).map(({ id, revision }) => ({ id, revision }));
   const owner = new Map(snapshot.map(value => [value.id, value]));
   const memo = pipeline.memoId ? meeting.memos.find(value => value.id === pipeline.memoId) : undefined;
+  const refsOf = (ids: readonly string[]) => ids.flatMap(id => owner.get(id) ?? []);
+  // A chunk whose request was written to the network was read by the model even if no result was saved.
+  const sentSteps = new Set(meeting.jobs
+    .filter(job => job.pipelineId === pipeline.id && job.stepIndex !== undefined && job.billing !== "not_submitted")
+    .map(job => job.stepIndex));
   return buildCoverageLedger({
     snapshot,
-    extracted: pipeline.chunks.flatMap((ids, index) =>
-      pipeline.results[index] ? ids.flatMap(id => owner.get(id) ?? []) : []),
+    read: pipeline.chunks.flatMap((ids, index) => sentSteps.has(index) ? refsOf(ids) : []),
+    extracted: pipeline.chunks.flatMap((ids, index) => pipeline.results[index] ? refsOf(ids) : []),
     cited: memo?.items.flatMap(item => item.sources),
   });
 }
@@ -94,3 +99,16 @@ export function memoCoverage(meeting: Meeting, memoId: string): CoverageLedger |
 }
 
 export const coveragePercent = (ledger: CoverageLedger) => Math.floor(ledger.ratio * 100);
+
+/** Merged inclusive index ranges, in the given segment order, of the passages a ledger left unread. */
+export function unreadRanges(ledger: CoverageLedger, segments: readonly { id: string; revision: number }[]): [number, number][] {
+  const unread = new Set(ledger.entries.filter(entry => entry.state === "unread").map(entry => key(entry)));
+  const ranges: [number, number][] = [];
+  segments.forEach((segment, index) => {
+    if (!unread.has(key(segment))) return;
+    const last = ranges.at(-1);
+    if (last && last[1] === index - 1) last[1] = index;
+    else ranges.push([index, index]);
+  });
+  return ranges;
+}

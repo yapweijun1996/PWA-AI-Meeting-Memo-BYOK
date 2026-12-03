@@ -42,7 +42,7 @@ import { agentCoverage, pipelineCoverage } from "../src/domain/coverage-ledger";
 test("agent and pipeline coverage derive from stored plan data without mutating it", () => {
   const snapshot = refs(5);
   const memoItem = { sources: [snapshot[1]] };
-  const meeting = { memos: [{ id: "m1", items: [memoItem] }], history: [], segments: [] } as never;
+  const meeting = { memos: [{ id: "m1", items: [memoItem] }], history: [], segments: [], jobs: [] } as never;
   const plan = { snapshot: { sourceRefs: snapshot }, consulted: snapshot.slice(0, 3), memoId: "m1" } as never;
   const before = JSON.stringify(plan);
   const agent = agentCoverage(meeting, plan);
@@ -56,4 +56,36 @@ test("agent and pipeline coverage derive from stored plan data without mutating 
   } as never;
   const run = pipelineCoverage(meeting, pipeline);
   expect(run.counts).toEqual({ unread: 2, read: 0, extracted: 2, cited: 1 });
+});
+
+import { unreadRanges } from "../src/domain/coverage-ledger";
+import { planAgentMemo } from "../src/providers/memo-agent-plan";
+import { validateMeeting, createMeeting, segment } from "../src/domain/model";
+
+test("unread passages merge into inclusive index ranges in current segment order", () => {
+  const snapshot = refs(8);
+  const ledger = buildCoverageLedger({ snapshot, read: [snapshot[2], snapshot[3], snapshot[6]] });
+  expect(unreadRanges(ledger, snapshot)).toEqual([[0, 1], [4, 5], [7, 7]]);
+  // A passage missing from the current transcript is skipped rather than shifting indexes.
+  expect(unreadRanges(ledger, snapshot.slice(1))).toEqual([[0, 0], [3, 4], [6, 6]]);
+});
+
+test("a standard pipeline chunk that was sent counts as read even without a saved result", () => {
+  const snapshot = refs(4);
+  const segments = snapshot.map(value => ({ ...value, text: "x" }));
+  const meeting = {
+    memos: [], history: [], segments: [],
+    jobs: [{ pipelineId: "p1", stepIndex: 1, billing: "possibly_charged" }, { pipelineId: "p1", stepIndex: 0, billing: "not_submitted" }],
+  } as never;
+  const pipeline = { id: "p1", snapshot: { segments }, chunks: [["s0", "s1"], ["s2", "s3"]], results: [null, null], memoId: null } as never;
+  expect(pipelineCoverage(meeting, pipeline).counts).toEqual({ unread: 2, read: 2, extracted: 0, cited: 0 });
+});
+
+test("a gap-fill plan keeps its focus ranges and stays a valid meeting record", () => {
+  const meeting = createMeeting();
+  meeting.segments = [segment("one"), segment("two"), segment("three")];
+  const plan = planAgentMemo(meeting, { provider: "openai", model: "gpt-6-luna" }, "meeting", undefined, [[1, 2]]);
+  expect(plan.focus).toEqual([[1, 2]]);
+  expect(validateMeeting({ ...meeting, schemaVersion: 2, memoAgents: [plan] }).memoAgents![0].focus).toEqual([[1, 2]]);
+  expect(planAgentMemo(meeting, { provider: "openai", model: "gpt-6-luna" }, "meeting").focus).toBeUndefined();
 });

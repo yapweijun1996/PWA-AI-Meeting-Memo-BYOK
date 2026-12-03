@@ -61,6 +61,7 @@ export function planAgentMemo(
   selection: Selection,
   outputLanguage: MemoOutputLanguage,
   template?: MemoTemplate,
+  focus?: readonly (readonly [number, number])[],
 ): MemoAgentPlan {
   const route = newAgentRoute(selection);
   if (!meeting.segments.some((source) => source.text.trim()))
@@ -81,6 +82,7 @@ export function planAgentMemo(
     createdAt: new Date().toISOString(),
     sourceRevision: meeting.revision,
     outputLanguage, template,
+    ...(focus?.length ? { focus: focus.map(([start, end]) => [start, end] as [number, number]) } : {}),
     snapshot: {
       title: meeting.title,
       date: meeting.date,

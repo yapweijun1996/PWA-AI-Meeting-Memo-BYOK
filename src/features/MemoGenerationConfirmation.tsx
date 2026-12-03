@@ -171,6 +171,7 @@ export function MemoGenerationConfirmation({
     </div>
     <footer className="memo-confirm-footer">
       {!localRecovery && <p className="memo-confirm-safety">{t("API requests may incur charges; cancellation may not stop remote processing or billing.", "API 请求可能收费；取消可能无法停止远端处理或计费。")}{previousAttempts && ` ${t("Previous attempts may already be charged.", "之前的请求可能已经收费。")}`}</p>}
+      {agentPlan?.focus?.length && !localRecovery && <p className="memo-confirm-safety">{t(`Gap-fill review: reads ${agentPlan.focus.length} unread passage range(s) first and writes notes only for them.`, `补读复核：优先读取 ${agentPlan.focus.length} 段未读范围，只为这些范围写笔记。`)}</p>}
       {agentPlan && !localRecovery && <p className="memo-confirm-safety">{t("Up to 100 requests per review; total cost is unknown.", "每轮复核最多 100 次请求；总费用未知。")}</p>}
       {plan && !agentPlan && <p className="memo-confirm-safety">{t(`${plan.chunks.length - plan.results.filter(Boolean).length} extraction steps${plan.merges?.length ? `, ${plan.merges.filter(value => !value).length} merge steps` : ""} and one synthesis request remain; total cost is unknown.`, `还剩 ${plan.chunks.length - plan.results.filter(Boolean).length} 次提取${plan.merges?.length ? `、${plan.merges.filter(value => !value).length} 次归并` : ""}和 1 次合成；总费用未知。`)}</p>}
       {needsRetryReview && !reviewedRetry && <p className="memo-confirm-blocker">{t("Review the previous request and billing in Cost & processing before continuing.", "继续前请在“费用与处理”中核对之前的请求和账单。")}</p>}

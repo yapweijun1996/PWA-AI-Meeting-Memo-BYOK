@@ -196,6 +196,8 @@ export const MemoAgentPlanSchema = z.object({
   route: AgentRouteSchema.optional(),
   createdAt: z.iso.datetime(), sourceRevision: z.number().int().positive(),
   outputLanguage: z.enum(MEMO_OUTPUT_LANGUAGES), snapshot: ReferencedPipelineSnapshotSchema,
+  // Zero-based inclusive passage ranges an earlier run left unread; read first in a gap-fill review.
+  focus: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()])).max(128).optional(),
   requestLimit: z.union([z.literal(MEMO_AGENT_LEGACY_REQUEST_LIMIT), z.literal(MEMO_AGENT_MAX_REQUESTS)]).nullable(), jobIds: z.array(key).max(MAX_JOBS),
   context: z.array(AgentContextItemSchema).max(MAX_JOBS * (2 + MEMO_AGENT_MAX_TOOLS_PER_RESPONSE)),
   consulted: z.array(z.object({id: transcriptId, revision: z.number().int().positive()}).strict()).max(20000),

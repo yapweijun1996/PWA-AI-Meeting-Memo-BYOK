@@ -1,4 +1,4 @@
-import { memoCoverage, agentCoverage, pipelineCoverage, coveragePercent } from "../domain/coverage-ledger";
+import { memoCoverage, agentCoverage, pipelineCoverage, coveragePercent, unreadRanges } from "../domain/coverage-ledger";
 import { ensureRestorableBackup } from "../domain/memo-review";
 import { ClientCopy } from "./ClientCopy";
 import { blueprints, factLabels, memoSpeakerLabel, MEMO_TEMPLATES, type MemoTemplate, type FactStatus } from "../domain/memo-templates";
@@ -643,6 +643,18 @@ export function MeetingWorkspace({
       outputLanguage: agentPlan.outputLanguage,
     });
     setConfirmStage("memo");
+  }
+  /** Start a Pi review focused on passages an earlier run left unread; nothing is sent until confirmed. */
+  function prepareGapFill(ranges: [number, number][]) {
+    const selection = { ...getSelection("memo") };
+    try {
+      const outputLanguage = getMemoOutputLanguage();
+      const agentPlan = planAgentMemo(m, selection, outputLanguage, memo?.template, ranges.slice(0, 128));
+      setReviewedRetry(false);
+      setCostAcknowledged(false);
+      setConfirmed({ selection, plan: null, agentPlan, template: memo?.template, outputLanguage: agentPlan.outputLanguage });
+      setConfirmStage("memo");
+    } catch (error) { onError(error instanceof Error ? error.message : "Could not prepare the gap-fill review."); }
   }
   async function process(action: "generate" | "recover" = "generate") {
     if (!confirmStage || locked || (confirmStage === "speech" && invalidTranscriptionVoiceCount)) return;
@@ -1739,6 +1751,8 @@ export function MeetingWorkspace({
               {memoLedger && <p className="small muted memo-coverage" role="status">
                 {t(`Coverage: ${memoLedger.covered} of ${memoLedger.total} passages (${coveragePercent(memoLedger)}%) were read or extracted for this version; ${memoLedger.counts.cited} are cited. `, `覆盖率：此版本已读取或提取 ${memoLedger.covered} / ${memoLedger.total} 段（${coveragePercent(memoLedger)}%），其中 ${memoLedger.counts.cited} 段被引用。`)}
                 {memoLedger.counts.unread > 0 && t(`${memoLedger.counts.unread} passages were not read, so an empty section only means nothing was found in the covered part.`, `另有 ${memoLedger.counts.unread} 段未读，因此空白段落只代表已覆盖部分没有内容。`)}
+                {memoLedger.counts.unread > 0 && memo && memo.sourceRevision === m.revision && supportsAgentMemo(getSelection("memo")) &&
+                  <> <Button className="text-button" disabled={locked || processing} onClick={() => prepareGapFill(unreadRanges(memoLedger, m.segments))}>{t("Review unread passages with Pi", "用 Pi 补读未读段落")}</Button></>}
               </p>}
               <div className={`memo-list ${memoMode === "simple" ? "memo-document" : ""}`}>
                 {sectionTypes.map((sectionType) => {
