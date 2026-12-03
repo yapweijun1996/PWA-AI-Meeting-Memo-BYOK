@@ -84,7 +84,7 @@ export function planAgentMemo(
     createdAt: new Date().toISOString(),
     sourceRevision: meeting.revision,
     outputLanguage, template,
-    ...(focus?.length ? { focus: focus.map(([start, end]) => [start, end] as [number, number]), ...(baseMemoId ? { baseMemoId } : {}), ...(knownNotes?.length ? { knownNotes: knownNotes.slice(0, 120).map(note => ({ type: note.type, text: note.text.slice(0, 300) })) } : {}) } : {}),
+    ...(focus?.length ? { focus: focus.map(([start, end]) => [start, end] as [number, number]), ...(baseMemoId ? { baseMemoId } : {}), ...(knownNotes?.length ? { knownNotes: knownNotes.slice(0, 500).map(note => ({ type: note.type, text: note.text.slice(0, 300) })) } : {}) } : {}),
     snapshot: {
       title: meeting.title,
       date: meeting.date,

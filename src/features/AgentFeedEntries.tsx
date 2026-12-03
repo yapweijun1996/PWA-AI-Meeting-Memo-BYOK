@@ -43,6 +43,7 @@ export function AgentFeedEntry({ entry, segments, onOpen, assistantMode = "answe
   if (entry.kind === "tool") {
     const args = entry.args as { query?: unknown; startIndex?: unknown } | undefined;
     const label = entry.name === "search_transcript" ? t("Searching the transcript", "搜索转录")
+      : entry.name === "read_known_notes" ? t("Checking existing notes", "核对已有笔记")
       : entry.name === "read_transcript_range" ? t("Reading passages", "阅读段落") : t("Saving memo draft", "保存纪要草稿");
     return <div className="chat-tool" data-status={entry.status}>
       <Icon glyph={entry.name === "search_transcript" ? Search : entry.name === "propose_memo" ? FileText : BookOpen} size="compact" />

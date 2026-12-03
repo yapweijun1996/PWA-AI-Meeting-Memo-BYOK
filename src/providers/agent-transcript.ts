@@ -1,5 +1,6 @@
 import { type Segment, ref } from "../domain/model";
 import {
+  AgentKnownNotesArguments,
   AgentRangeArguments,
   AgentSearchArguments,
   MEMO_AGENT_TOOL_BYTES,
@@ -200,4 +201,26 @@ export function mergeConsulted(
       [...previous, ...incoming].map((source) => [ref(source), source]),
     ).values(),
   ];
+}
+
+/** Pages through the notes a gap-fill review must not repeat. Never evidence, so nothing is consulted. */
+export function readKnownNotes(
+  notes: readonly { type: string; text: string }[],
+  input: unknown,
+): AgentLookup {
+  const { startIndex, count } = AgentKnownNotesArguments.parse(input);
+  if (startIndex > notes.length) throw new Error("Known notes start beyond the saved list.");
+  const page: { index: number; type: string; text: string }[] = [];
+  let index = startIndex;
+  for (; index < notes.length && page.length < count; index++) {
+    const candidate = [...page, { index, type: notes[index].type, text: notes[index].text }];
+    const next = index + 1 < notes.length ? index + 1 : null;
+    if (bytes({ notes: candidate, next }) > MEMO_AGENT_TOOL_BYTES) break;
+    page.push(candidate[candidate.length - 1]);
+  }
+  if (!page.length && startIndex < notes.length) throw new Error("A known note cannot fit a bounded lookup.");
+  return {
+    text: JSON.stringify({ notes: page, next: index < notes.length ? index : null, total: notes.length }),
+    consulted: [],
+  };
 }

@@ -1815,10 +1815,17 @@ test("a gap-fill review merges into a copy of its base memo, keeping base items 
   expect(plan.knownNotes).toEqual([{ type: "decision", text: "Earlier base decision." }]);
   let attempt = 0;
   const bodies: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => { bodies.push(String(init.body)); return ++attempt === 1 ? agentSse([call({ startIndex: 0, count: 1 })]) : agentSse([final(source.id)]); }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => {
+    bodies.push(String(init.body));
+    if (++attempt === 1) return agentSse([call({ startIndex: 0 }, "known-1", "read_known_notes")]);
+    if (attempt === 2) return agentSse([call({ startIndex: 0, count: 1 }, "range-1")]);
+    return agentSse([final(source.id)]);
+  }));
   const saved = await runAgentMemo(meeting, plan, key, signal);
-  // Every request carries the frozen base notes so the model can skip semantic repeats.
-  expect(bodies.every(body => body.includes("Earlier base decision.") && body.includes("in different words"))).toBe(true);
+  // The prompt tells the model to page through every base note, and the tool returns them.
+  expect(bodies[0]).toContain("page through ALL of them with read_known_notes");
+  expect(bodies[0]).toContain("read_known_notes");
+  expect(bodies[1]).toContain("Earlier base decision.");
   expect(saved.memos).toHaveLength(2);
   const merged = saved.memos[1];
   expect(merged.id).toBe(saved.memoAgents![0].memoId);

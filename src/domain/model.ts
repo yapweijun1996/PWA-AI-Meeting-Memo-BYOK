@@ -201,7 +201,7 @@ export const MemoAgentPlanSchema = z.object({
   // The memo version a gap-fill review extends; its notes are merged into a copy of that version.
   baseMemoId: key.optional(),
   // Notes the base version already holds, frozen at planning time so the model can skip semantic repeats.
-  knownNotes: z.array(z.object({ type: z.enum(["summary", "discussion", "decision", "action", "question", "risk"]), text: z.string().max(300) }).strict()).max(120).optional(),
+  knownNotes: z.array(z.object({ type: z.enum(["summary", "discussion", "decision", "action", "question", "risk"]), text: z.string().max(300) }).strict()).max(500).optional(),
   requestLimit: z.union([z.literal(MEMO_AGENT_LEGACY_REQUEST_LIMIT), z.literal(MEMO_AGENT_MAX_REQUESTS)]).nullable(), jobIds: z.array(key).max(MAX_JOBS),
   context: z.array(AgentContextItemSchema).max(MAX_JOBS * (2 + MEMO_AGENT_MAX_TOOLS_PER_RESPONSE)),
   consulted: z.array(z.object({id: transcriptId, revision: z.number().int().positive()}).strict()).max(20000),

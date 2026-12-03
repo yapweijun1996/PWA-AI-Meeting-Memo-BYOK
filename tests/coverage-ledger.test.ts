@@ -109,3 +109,22 @@ test("a merged gap-fill memo covers its base version plus the passages the gap r
   expect(ledger.counts).toEqual({ unread: 1, read: 3, extracted: 0, cited: 2 });
   expect(memoCoverage(meeting, "base")!.counts.unread).toBe(3);
 });
+
+import { readKnownNotes } from "../src/providers/agent-transcript";
+
+test("known notes page through every note beyond the old 120 limit without gaps", () => {
+  const notes = Array.from({ length: 300 }, (_, i) => ({ type: "decision", text: `Note ${i} ${"x".repeat(250)}` }));
+  const seen: number[] = [];
+  let start = 0;
+  for (let guard = 0; guard < 100; guard++) {
+    const page = JSON.parse(readKnownNotes(notes, { startIndex: start }).text) as { notes: { index: number }[]; next: number | null; total: number };
+    expect(page.total).toBe(300);
+    seen.push(...page.notes.map(note => note.index));
+    if (page.next === null) break;
+    start = page.next;
+  }
+  expect(seen).toEqual(notes.map((_, i) => i));
+  expect(readKnownNotes(notes, { startIndex: 0 }).consulted).toEqual([]);
+  expect(() => readKnownNotes(notes, { startIndex: 301 })).toThrow();
+  expect(() => readKnownNotes(notes, { startIndex: 0, extra: 1 })).toThrow();
+});

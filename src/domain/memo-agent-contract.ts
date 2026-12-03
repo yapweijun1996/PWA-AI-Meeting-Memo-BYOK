@@ -18,6 +18,7 @@ export const MEMO_AGENT_RECORD_BYTES = 4 * 1024 * 1024;
 export const MEMO_AGENT_TOOLS = [
   "search_transcript",
   "read_transcript_range",
+  "read_known_notes",
 ] as const;
 
 export const AgentContextItemSchema = z.discriminatedUnion("kind", [
@@ -60,6 +61,13 @@ export const AgentRangeArguments = z
     startIndex: z.number().int().min(0).max(20000),
     count: z.number().int().min(1).max(MEMO_AGENT_MAX_RANGE_SEGMENTS).default(20),
     textOffset: z.number().int().min(0).max(20000).default(0),
+  })
+  .strict();
+
+export const AgentKnownNotesArguments = z
+  .object({
+    startIndex: z.number().int().min(0).max(1000).default(0),
+    count: z.number().int().min(1).max(40).default(40),
   })
   .strict();
 
