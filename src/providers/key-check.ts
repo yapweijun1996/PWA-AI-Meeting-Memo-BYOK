@@ -45,3 +45,6 @@ export async function checkProviderKey(
     }
   }
 }
+
+/** Pre-send gate before a paid request; separate export so callers' request counts stay explicit. */
+export const preflightProviderKey = (provider: Provider, key: string): Promise<KeyCheckResult> => checkProviderKey(provider, key);

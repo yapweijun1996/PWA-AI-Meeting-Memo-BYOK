@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, test, vi } from "vitest";
+vi.mock("../src/providers/key-check", async importOriginal => ({ ...(await importOriginal<typeof import("../src/providers/key-check")>()), preflightProviderKey: async () => ({ kind: "valid" as const }) }));
 import {
   sampleMeeting,
   validateMeeting,

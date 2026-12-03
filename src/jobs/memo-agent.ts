@@ -38,7 +38,7 @@ import {
   readAgentReportedUsage,
 } from "../providers/agent-record";
 import { normalizeMemo } from "../providers/api";
-import { checkProviderKey } from "../providers/key-check";
+import { checkProviderKey, preflightProviderKey } from "../providers/key-check";
 import { streamAgentContext } from "../providers/memo-agent-context";
 import { redactMemoSse } from "../providers/memo-response-redaction";
 import { getMeeting, saveMeeting } from "../storage/repository";
@@ -361,6 +361,13 @@ export async function runAgentMemo(
     const { AgentRequestSizeError, agentModel, assertAgentTransport, streamAgentRoute } = await import("../providers/memo-agent-transport");
     const model = agentModel(route);
     const requestError = (message: string) => createRequestError(model, message);
+    // Free pre-send key check: a 401 has no CORS headers, so a rejected key would otherwise look like a
+    // network failure after a request was already recorded as possibly charged. Only a definite
+    // rejection stops here; blocked or unexpected statuses fall through to the normal paid path.
+    if ((await preflightProviderKey(plan.provider, key)).kind === "invalid") {
+      plan.failure = { kind: "request", message: AGENT_KEY_REJECTED_MESSAGE };
+      throw new Error(AGENT_KEY_REJECTED_MESSAGE);
+    }
     plan.state = "running";
     plan.failure = null;
     await persist(checkpoint);

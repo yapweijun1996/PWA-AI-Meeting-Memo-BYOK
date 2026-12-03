@@ -1913,7 +1913,7 @@ export function MeetingWorkspace({
       )}
       {(m.memoAgents ?? []).map(plan=>{
         // An unfinished review for an older revision is superseded once a current review has completed.
-        const superseded = plan.state !== "completed" && plan.sourceRevision !== m.revision && (m.memoAgents ?? []).some(other => other.state === "completed" && other.sourceRevision === m.revision);
+        const superseded = plan.state !== "completed" && plan.sourceRevision !== m.revision;
         const card = <section className={`notice memo-plan-progress${plan.state === "blocked" ? " sand" : ""}`} key={superseded ? undefined : plan.id} aria-label={t("Selective review progress","选择性复核进度")}>
         <strong role="status">{t("Selective review","选择性复核")} · {plan.jobIds.length} {t("requests recorded","次请求已记录")}</strong>
         <span>{t(`${plan.consulted.length}/${plan.snapshot.sourceRefs.length} passages read in local lookups; this is not full coverage or a quality score.`, `本地读取已涉及 ${plan.consulted.length}/${plan.snapshot.sourceRefs.length} 段；这不代表完整覆盖或质量评分。`)}</span>
@@ -1926,13 +1926,18 @@ export function MeetingWorkspace({
           ? <details className="history-panel" key={plan.id}><summary>{t("Earlier unfinished review (superseded)","较早的未完成复核（已被取代）")} <span>{plan.jobIds.length} {t("requests","次请求")}</span></summary>{card}</details>
           : card;
       })}
-      {(m.memoPipelines ?? []).map(p => (
-        <section className={`notice memo-plan-progress${p.state === "blocked" ? " sand" : ""}`} key={p.id} aria-label={t("Long memo progress", "长纪要进度")}>
+      {(m.memoPipelines ?? []).map(p => {
+        // An unfinished long memo for an older revision can no longer be continued; keep it, folded.
+        const superseded = p.state !== "completed" && p.sourceRevision !== m.revision;
+        const card = <section className={`notice memo-plan-progress${p.state === "blocked" ? " sand" : ""}`} key={superseded ? undefined : p.id} aria-label={t("Long memo progress", "长纪要进度")}>
           <strong role="status">{t("Long memo", "长纪要")} · {p.results.filter(Boolean).length}/{p.chunks.length} {t("extractions saved", "步提取已保存")}</strong>
           <span>{t("State", "状态")}: {uiLanguage === "zh-CN" ? ({ready:"待执行",running:"执行中",paused:"已暂停",blocked:"已停止，需核对",completed:"已完成"})[p.state] : p.state}</span>
           {!processing && p.state !== "completed" && p.sourceRevision === m.revision && <Button className="button secondary" disabled={locked} onClick={() => prepareConfirmation("memo", p)}>{t("Review generation plan", "查看生成计划")}</Button>}
-        </section>
-      ))}
+        </section>;
+        return superseded
+          ? <details className="history-panel" key={p.id}><summary>{t("Earlier unfinished long memo (superseded)", "较早的未完成长纪要（已被取代）")} <span>{p.results.filter(Boolean).length}/{p.chunks.length}</span></summary>{card}</details>
+          : card;
+      })}
       {(m.jobs.length > 0 || m.runs.length > 0) && (
         <details className="history-panel">
           <summary>

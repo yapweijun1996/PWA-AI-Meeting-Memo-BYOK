@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { expect, test, vi, afterEach, onTestFinished } from "vitest";
+vi.mock("../src/providers/key-check", async importOriginal => ({ ...(await importOriginal<typeof import("../src/providers/key-check")>()), preflightProviderKey: async () => ({ kind: "valid" as const }) }));
 import { strToU8, zipSync } from "fflate";
 import { createMeeting, segment, validateMeeting, MAX_MEETING_JSON_BYTES, type Job, type Meeting } from "../src/domain/model";
 import { reviewSegments } from "../src/domain/operations";

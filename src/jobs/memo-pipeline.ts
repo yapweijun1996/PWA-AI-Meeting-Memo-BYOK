@@ -5,6 +5,7 @@ import { getMeeting, saveMeeting } from "../storage/repository";
 import { checkMemoBackupBudget } from "../storage/backup";
 import { generateMemo, ProviderError } from "../providers/api";
 import { getKey, type Selection } from "../providers/credentials";
+import { preflightProviderKey } from "../providers/key-check";
 import {
   extractionInput,
   extractionInstructions,
@@ -84,6 +85,9 @@ export async function runMemoPipeline(
       ...value,
       memoPipelines: value.memoPipelines!.map((v) => (v.id === p.id ? p : v)),
     });
+    // Free pre-send key check so a rejected key never produces a possibly-charged receipt.
+    if ((await preflightProviderKey(selection.provider, key)).kind === "invalid")
+      throw new Error("The API key was rejected (invalid, expired or for the wrong project). No charge was made. Update the key in Settings, then try again.");
     for (let index = 0; index <= p.chunks.length; index++) {
       if (index < p.chunks.length && p.results[index]) continue;
       if (signal.aborted) {
