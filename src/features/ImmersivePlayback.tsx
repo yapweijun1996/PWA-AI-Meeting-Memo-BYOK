@@ -192,6 +192,9 @@ export function ImmersivePlayback({ meeting, clock, position, duration, rate, pl
     viewSession.current += 1;
     openRef.current = true;
     element.hidden = false;
+    // Decide the transcript panel from the viewport at the moment the view opens: this component is mounted
+    // long before that, and a window narrowed or rotated since then must not leave the panel over the controls.
+    setPanel(!window.matchMedia("(max-width: 600px)").matches);
     setOpen(true);
     setFallback(false);
     setControlError(false);

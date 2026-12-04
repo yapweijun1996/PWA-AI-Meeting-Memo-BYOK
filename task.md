@@ -11,7 +11,7 @@ Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improv
 - [x] AUD07 — Harden the key probe (BUG-066) and the chat overlap/lock and history cap (BUG-067, BUG-068). Chat shows and saves per-message usage and cost, and compacts history to the 75% window budget with a local digest (2026-12-04).
 - [x] AUD08 — Gap-merged memos are now marked explicitly (BUG-069 fixed); the model window registry now covers gpt-6-luna and gpt-6.1-sol (BUG-070 fixed 2026-12-04).
 - [ ] AUD09 — Owner-authorized real-provider smoke run with usage and prompt-cache evidence (IMP-035); WebKit and physical-device acceptance remain open under REL02.
-- [ ] AUD11 — Fix the phone playback defects BUG-073 to BUG-076 with traces, starting with the caption-block jitter.
+- [x] AUD11 — Phone playback defects resolved 2026-12-04: BUG-073 (caption jitter) and BUG-065/074 (transcript panel state) fixed in the app; BUG-075/076 were test races/assumptions. Desktop Chromium speaker-review, playback and accessibility suites (96 cases) and the phone suites pass. Physical-device and WebKit checks remain open.
 - [ ] AUD10 — 75% window-based compaction for the Pi review path (chat now has it; the review path's own ceiling work was done on `927dc69`, verify against a real provider).
 
 # Quality-first delivery — 2026-11-17

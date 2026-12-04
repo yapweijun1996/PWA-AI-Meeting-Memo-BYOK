@@ -18,10 +18,10 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 
 ## Open
 
-### BUG-065 — "Single and rare immersive states bind semantic roles at 390px" times out
-- **Severity** test / possible UX. **Status** confirmed, reproduced in isolation on desktop Chromium (`tests/browser/speaker-review.spec.ts:2797`, exceeds 60 s even with one worker).
-- **Cause** unknown: it could be a slow fixture or an immersive-player hang at 390 px. Related to the open BUG-001 family.
-- **Next** run with trace on, find which step stalls, then fix the app or the fixture.
+### BUG-065 — Immersive transcript panel covered the controls after the window was narrowed — FIXED 2026-12-04
+- **Severity** UX. **Status** fixed. The "Single and rare immersive states ... at 390px" test did not time out because it was slow: at 390 px the transcript `<aside>` intercepted pointer events on the "Single" layout toggle, so the click retried until the test timeout. The cause was real: `ImmersivePlayback` decides whether the panel starts open from `matchMedia("(max-width: 600px)")` once, when the component mounts (at page load), not when the view opens. A window narrowed, rotated or split afterwards opened the panel over the controls.
+- **Fix** the panel state is now decided each time the immersive view opens (`ImmersivePlayback.tsx`). Narrow viewports start in Focus mode with the transcript closed; the "Reading" button opens it.
+- Also made `speaker-review.spec.ts` cases that assumed an open transcript on phones open it explicitly (BUG-076) or close it only if open.
 
 ### BUG-066 — Pre-send key probe can report a valid key as rejected — FIXED 2026-12-03
 - **Fix** the keyed request is retried once before the no-cors reachability probe runs, so a single transient failure is no longer reported as a rejected key (`key-check.ts`, unit test added).
@@ -58,17 +58,17 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 - **Desktop-only assumptions, now skipped on phones with a reason and covered in `tests/mobile`:** `settings-appearance.spec.ts:158` (sidebar version/update button, now a drawer), `storage-monitor.spec.ts:48` and `:79` (`.sidebar-recent`). A new mobile case checks the drawer shows the version, "Check for updates" and recent meetings.
 - **Density limit:** `memo-density.spec.ts:7` expected a note under 100 px; a phone wraps the same text onto more lines, so the limit is 140 px below 600 px width.
 
-### BUG-073 — Playback layout shifts by about 9.6 px when the caption changes on a phone viewport
-- **Severity** UX. **Status** confirmed (Pixel 7 emulation, `speaker-review.spec.ts:2310`). During playback `.playback-current-content` shrinks from 79.6 px to 70 px, moving the stage, transcript panel and roster up by 9.6 px at 1.5 s and 1.7 s. The test asserts nothing around the captions moves. **Fix direction** reserve a minimum height for the current caption block.
+### BUG-073 — Playback layout shifted on a phone viewport while captions changed — FIXED 2026-12-04
+- **Status** fixed (`SpeakerPlayback.css`, phone rules at 600 px and below). Two causes: (1) a caption of three lines was taller than the reserved block, so the caption region now reserves three lines (`3 × 1.45 × --text-lg + 12px`); (2) when two speakers talked at once the speaker row wrapped to a second line and pushed everything down by about 73 px, so on phones the row is now a single non-wrapping, horizontally scrollable strip with a 5.5 rem minimum height. `speaker-review.spec.ts:2310` passes on the Pixel 7 profile and on desktop.
 
-### BUG-074 — Page scroll is not restored after leaving fullscreen playback on a phone viewport
-- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:2985` and `:3027`). After exiting immersive playback the page ends at scrollY 357 and 375 instead of the 0 it had before. Focus restoration already uses `preventScroll`, so the cause is elsewhere (body scroll lock release or layout change). Needs a trace.
+### BUG-074 — Page scroll not restored after leaving fullscreen playback on a phone viewport — FIXED 2026-12-04 (same cause as BUG-065)
+- **Status** fixed. The scroll offsets (357 and 375 px) came from the transcript panel being open at mount and changing layout height around the exit. With the panel decided when the view opens, `speaker-review.spec.ts` fullscreen-exit cases pass on the Pixel 7 profile. Not verified on a physical device.
 
-### BUG-075 — Persistent audio player is 9.5 px off the workspace panel edge at a Pixel 7 width
-- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:2490`). The test passes at desktop and at its own phone widths; under device emulation the player's left edge differs from the panel's by 9.5 px.
+### BUG-075 — "Persistent audio player 9.5 px off the panel edge" — NOT A PRODUCT DEFECT, test race fixed 2026-12-04
+- **Status** closed. The shell and the fixed player animate their offsets after a viewport resize; the test measured immediately and caught the animation (9.5 px under `isMobile`, 24 px without it, 1 px or less once settled). The test now polls until the edges agree within 1 px.
 
-### BUG-076 — Immersive follow does not keep the active caption's whole top row visible on a phone viewport
-- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:1717`, predicate never true). Related to BUG-001; needs a trace of the scroll geometry.
+### BUG-076 — "Immersive follow keeps a whole top row" never settled on a phone viewport — NOT A PRODUCT DEFECT, test assumption fixed 2026-12-04
+- **Status** closed. On phones the transcript starts closed (by design), so the list the test measured was not rendered. The test now opens it through "Reading" first.
 
 ## Fixed in this audit
 

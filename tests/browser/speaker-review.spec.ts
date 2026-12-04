@@ -290,7 +290,9 @@ for (const viewport of [
   await setPosition(3);
   await page.getByRole("button",{name:zh ? "沉浸式播放" : "Immersive playback",exact:true}).click();
   const dialog=page.getByRole("dialog",{name:zh ? "沉浸式播放" : "Immersive playback"});
-  if(viewport.width<600) await dialog.getByRole("button",{name:zh ? "关闭转录" : "Close transcript",exact:true}).click();
+  // Narrow viewports now start with the transcript closed; close it only if it is open.
+  const closeTranscript=dialog.getByRole("button",{name:zh ? "关闭转录" : "Close transcript",exact:true});
+  if(viewport.width<600 && await closeTranscript.count()) await closeTranscript.click();
   await dialog.getByRole("button",{name:zh ? "查看标签" : "View labels",exact:true}).click();
   const relevant=dialog.getByRole("button",{name:zh ? "仅显示相关标签" : "Relevant labels only",exact:true});
   await expect(relevant).toBeVisible({timeout:3000});await relevant.focus();await page.keyboard.press("Space");
@@ -1720,6 +1722,8 @@ test("immersive follow keeps a whole top row and leaves manual scrolling alone",
   await page.getByRole("button", { name: "Immersive playback", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Immersive playback" });
   const audio = page.locator("audio");
+  // Phones start in Focus mode with the transcript closed; this case is about the transcript list.
+  if (await dialog.getByRole("button", { name: "Reading", exact: true }).getAttribute("aria-pressed") !== "true") await dialog.getByRole("button", { name: "Reading", exact: true }).click();
   const list = dialog.locator(".immersive-transcript-list");
   const seek = async (time: number) => audio.evaluate((element, value) => {
     Object.defineProperty(element, "error", { configurable: true, get: () => null });
@@ -2491,11 +2495,13 @@ test("persistent audio player aligns with workspace at desktop and mobile widths
   await createFixture(page);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const panel = await page.locator(".speaker-review-panel").boundingBox();
-    const player = await page.locator(".audio-player").boundingBox();
-    expect(panel && player).toBeTruthy();
-    expect(Math.abs(panel!.x - player!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(panel!.x + panel!.width - player!.x - player!.width)).toBeLessThanOrEqual(1);
+    // The shell and player animate their offsets after a resize, so wait for the layout to settle first.
+    await expect.poll(async () => {
+      const panel = await page.locator(".speaker-review-panel").boundingBox();
+      const player = await page.locator(".audio-player").boundingBox();
+      if (!panel || !player) return Infinity;
+      return Math.max(Math.abs(panel.x - player.x), Math.abs(panel.x + panel.width - player.x - player.width));
+    }).toBeLessThanOrEqual(1);
   }
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
   for (const width of [1280, 390, 320]) {

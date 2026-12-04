@@ -60,8 +60,11 @@
   }
   .playback-mode .playback-transcript-head .playback-follow-chip { justify-self: start; }
   .playback-transcript-head .live-caption-head select { min-height: 44px; font-size: 16px; }
-  .playback-current-content { min-height: 5rem; }
-  .playback-current-speakers { min-height: 4.5rem; }
+  /* Reserve three caption lines so a longer caption never pushes the stage, transcript and roster down. */
+  .playback-current-content { min-height: calc(var(--text-lg) * 1.45 * 3 + 12px); }
+  /* Two simultaneous speakers share one scrollable row, so the stage keeps the same height whoever is talking. */
+  .playback-current-speakers { min-height: 5.5rem; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .playback-current-speakers .playback-current-speaker { flex: 0 0 auto; max-width: 85%; }
   .playback-current-speaker { grid-template-columns: 44px minmax(0, 1fr); }
   .playback-current-speaker .playback-identity-state { grid-column: 2; grid-row: 2; }
   .playback-current-speaker .playback-speaking-state { grid-row: 3; }
