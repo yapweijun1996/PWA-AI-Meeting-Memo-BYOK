@@ -46,6 +46,15 @@ test("long meeting memo through the real pipeline", async ({ page }) => {
     return route.fallback();
   });
 
+  // Print only response metadata (status, why it stopped, token usage, output size); never the content.
+  page.on("response", async response => {
+    if (response.request().method() !== "POST" || !response.url().endsWith("/v1/responses")) return;
+    try {
+      const body = await response.json();
+      const text = JSON.stringify(body.output ?? []);
+      console.log(`RESPONSE http=${response.status()} status=${body.status} incomplete=${JSON.stringify(body.incomplete_details ?? null)} usage=${JSON.stringify(body.usage ?? null)} outputChars=${text.length}`);
+    } catch { console.log(`RESPONSE http=${response.status()} (unreadable body)`); }
+  });
   await page.goto(base + hash);
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
   await page.getByRole("button", { name: "Generate meeting notes", exact: true }).click();
