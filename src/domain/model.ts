@@ -214,7 +214,8 @@ export const MEMO_PIPELINE_FLAT_CHUNKS = 8;
 /** Longer plans add one merge level; this bounds the extraction requests of any plan. */
 export const MEMO_PIPELINE_MAX_CHUNKS = 32;
 export const MEMO_MERGE_GROUP_SIZE = 6;
-export const MEMO_PIPELINE_MAX_MERGES = Math.ceil(MEMO_PIPELINE_MAX_CHUNKS / MEMO_MERGE_GROUP_SIZE);
+/** Adaptive merge groups may be as small as one extraction, so the ceiling is the chunk limit. */
+export const MEMO_PIPELINE_MAX_MERGES = MEMO_PIPELINE_MAX_CHUNKS;
 /** Number of merge requests a plan of this many extraction chunks needs (0 for a flat plan). */
 export const pipelineMergeCount = (chunks: number) =>
   chunks > MEMO_PIPELINE_FLAT_CHUNKS ? Math.ceil(chunks / MEMO_MERGE_GROUP_SIZE) : 0;
@@ -249,6 +250,8 @@ export const MemoPipelineSchema = z
     results: z.array(PipelineResultSchema.nullable()).max(MEMO_PIPELINE_MAX_CHUNKS),
     // Hierarchical merge results, present only for long plans that exceed the flat chunk limit.
     merges: z.array(PipelineResultSchema.nullable()).max(MEMO_PIPELINE_MAX_MERGES).optional(),
+    /** Extraction counts per merge group when groups were sized from measured text; fixed-size groups otherwise. */
+    mergeGroups: z.array(z.number().int().positive()).max(MEMO_PIPELINE_MAX_MERGES).optional(),
     memoId: key.nullable(),
   })
   .strict();
@@ -537,7 +540,10 @@ export function validateMeeting(value: unknown): Meeting {
     if (
       pipeline.sourceRevision !== pipeline.snapshot.revision ||
       pipeline.results.length !== pipeline.chunks.length ||
-      (pipeline.merges?.length ?? 0) !== pipelineMergeCount(pipeline.chunks.length)
+      (pipeline.mergeGroups
+        ? pipeline.merges?.length !== pipeline.mergeGroups.length ||
+          pipeline.mergeGroups.reduce((total, size) => total + size, 0) !== pipeline.chunks.length
+        : (pipeline.merges?.length ?? 0) !== pipelineMergeCount(pipeline.chunks.length))
     )
       throw new Error("Invalid memo pipeline checkpoint.");
     if (

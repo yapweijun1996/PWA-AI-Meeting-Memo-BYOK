@@ -541,7 +541,7 @@ for (const width of [390, 1440]) {
     const dialog = await confirm(page);
     await expect(dialog.getByRole("combobox", { name: "Reasoning effort", exact: true })).toHaveValue("high");
     await expect(dialog.getByRole("combobox", { name: "Output token limit", exact: true })).toHaveCount(0);
-    await expect(dialog).toContainText("Output limit is set automatically");
+    await expect(dialog).not.toContainText("Output limit");
     await dialog.getByRole("combobox", { name: "Reasoning effort", exact: true }).selectOption("medium");
     const mode = dialog.getByRole("checkbox", { name: /Use selective transcript review/ });
     await mode.uncheck();

@@ -1,6 +1,6 @@
 import { applyStandardMemoResult, completeWithoutSynthesis } from "./standard-memo-result";
 import type { MemoTemplate } from "../domain/memo-templates";
-import { id, type Meeting, type Job, type MemoItem } from "../domain/model";
+import { id, MAX_JOBS, type Meeting, type Job, type MemoItem } from "../domain/model";
 import { getMeeting, saveMeeting } from "../storage/repository";
 import { checkMemoBackupBudget } from "../storage/backup";
 import { generateMemo, ProviderError } from "../providers/api";
@@ -9,6 +9,9 @@ import { memoWindowChars } from "../providers/memo-window";
 import { preflightProviderKey } from "../providers/key-check";
 import { classifyPaidOutcome, jobFieldsForOutcome, KEY_REJECTED_MESSAGE } from "../domain/billing-outcome";
 import {
+  adaptiveMergeGroups,
+  FactsOverflowError,
+  MERGE_ADDED_MESSAGE,
   extractionInput,
   extractionInstructions,
   mergeInput,
@@ -121,6 +124,17 @@ export async function runMemoPipeline(
         prepared = index === finalIndex ? synthesisInput(p) : index >= extractCount ? mergeInput(p, index - extractCount) : undefined;
       } catch (error) {
         p.state = "blocked";
+        // Saved facts overflow one synthesis request: add merge steps sized from the measured text, keep every
+        // saved extraction, and stop so the person confirms the extra requests before anything is sent.
+        if (error instanceof FactsOverflowError && index === finalIndex && !p.merges?.length) {
+          const groups = adaptiveMergeGroups(p);
+          if (groups && m.jobs.length + groups.length + 1 <= MAX_JOBS) {
+            p.mergeGroups = groups;
+            p.merges = groups.map(() => null);
+            await persist(checkpoint);
+            throw new Error(MERGE_ADDED_MESSAGE, { cause: error });
+          }
+        }
         await persist(checkpoint);
         throw error;
       }

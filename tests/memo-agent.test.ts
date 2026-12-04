@@ -1269,7 +1269,7 @@ test("canceling a proven-unsent Pi intent leaves the allowance and billing conse
   expect(completed.memos).toHaveLength(1);
   expect(request).toHaveBeenCalledTimes(2);
   const { agentId: _agentId, assistantRecord: _record, ...ordinary } = completed.jobs[0];
-  expect(() => validateMeeting({ ...meeting, jobs: [{ ...ordinary, stepIndex: 39 }] })).toThrow();
+  expect(() => validateMeeting({ ...meeting, jobs: [{ ...ordinary, stepIndex: 65 }] })).toThrow();
 });
 
 test("the next POST uses the checkpointed bounded result for an SDK argument error", async () => {

@@ -164,7 +164,34 @@ export function captureExtraction(m: Meeting, items: MemoItem[]): Extraction {
 
 /** Extraction results that feed merge request `index` (zero-based among merge steps). */
 export function mergeGroupResults(p: MemoPipeline, index: number) {
-  return p.results.slice(index * MEMO_MERGE_GROUP_SIZE, (index + 1) * MEMO_MERGE_GROUP_SIZE);
+  if (!p.mergeGroups) return p.results.slice(index * MEMO_MERGE_GROUP_SIZE, (index + 1) * MEMO_MERGE_GROUP_SIZE);
+  const start = p.mergeGroups.slice(0, index).reduce((total, size) => total + size, 0);
+  return p.results.slice(start, start + p.mergeGroups[index]);
+}
+
+export const MERGE_ADDED_MESSAGE = "The saved facts are too large for one synthesis request. Merge steps were added to the plan. Saved extractions are kept; review the plan and confirm to continue.";
+
+/** Saved candidate facts do not fit one request. Nothing was sent. */
+export class FactsOverflowError extends Error {}
+
+/**
+ * Size merge groups from the saved extractions' measured text (never from a token limit): each group is the
+ * longest run of adjacent extractions whose merge request still fits. Null when one extraction alone does not fit.
+ */
+export function adaptiveMergeGroups(p: MemoPipeline): number[] | null {
+  const groups: number[] = [];
+  let start = 0;
+  while (start < p.results.length) {
+    let end = start;
+    while (end < p.results.length) {
+      try { factsInput(p, p.results.slice(start, end + 1)); end++; }
+      catch (error) { if (error instanceof FactsOverflowError) break; throw error; }
+    }
+    if (end === start) return null;
+    groups.push(end - start);
+    start = end;
+  }
+  return groups;
 }
 
 /** The saved candidate sets the final synthesis reads: merge outputs for a long plan, else extractions. */
@@ -238,7 +265,7 @@ function factsInput(p: MemoPipeline, sources: readonly (Extraction | null)[]): M
     }),
   });
   if (input.length > MEMO_INPUT_MAX_CHARS)
-    throw new Error(
+    throw new FactsOverflowError(
       "Synthesis input exceeds 80,000 characters. No synthesis request was sent.",
     );
   return {

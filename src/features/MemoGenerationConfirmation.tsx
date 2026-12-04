@@ -146,7 +146,7 @@ export function MemoGenerationConfirmation({
               </div>
               {routeLocked && <p className="memo-confirm-hint">{t("Continuing the saved route and parameters. They cannot change during this review.", "将继续使用已保存的路线和参数；本轮复核中不可更换。")}</p>}
               {!routeLocked && !missingKey && <AgentConnectionCheck route={route} provider={selection.provider} t={t} />}
-              <p className="memo-confirm-hint">{t("Manual route; live account compatibility and memo quality are not benchmark-verified. Higher limits do not guarantee better results.", "手动路线；真实账户兼容性及纪要质量尚未经基准验证。更高上限不保证更好的结果。")}</p>
+              <p className="memo-confirm-hint">{t("Manual route; live account compatibility and memo quality are not benchmark-verified. Higher reasoning effort does not guarantee better results.", "手动路线；真实账户兼容性及纪要质量尚未经基准验证。更高的推理强度不保证更好的结果。")}</p>
               {selection.provider === "openrouter" && <p className="memo-confirm-hint">{t("OpenRouter → OpenAI only. Automatic provider fallback is disabled; unavailable routes stop the review.", "仅使用 OpenRouter → OpenAI。已禁用服务商自动回退；路线不可用时会停止复核。")}</p>}
             </>}
             {!localRecovery && <p className="memo-confirm-hint">{t("Pi gathers evidence through multiple tool calls, up to 100 requests per review. Repeated lookups without progress pause the review. This is selective coverage; total cost is unknown.", "Pi 通过多轮工具调用收集证据，每轮复核最多 100 次请求；重复查询没有进展时会暂停。这仍是选择性覆盖，总费用未知。")}</p>}

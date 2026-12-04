@@ -74,14 +74,13 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 - **Status** closed. Reproduced at 3 of 270 runs (`--repeat-each=15 --workers=4`): `locator(".chat-reasoning")` hit a strict-mode violation because the chat shows one reasoning entry per agent turn, and depending on stream timing both the first-turn and second-turn entries were visible at once.
 - The assertion now targets `.first()`. After the change 150 consecutive runs (workers up to 6) passed.
 
-### BUG-078 — Last extraction chunk stops at the 8,000-token output cap and blocks the whole plan — FIXED 2026-12-04 (live run)
-- **Found by** the opt-in live run (`tests/live/real-memo.spec.ts`, 1,500 passages, 6 extractions). Chunk 6 (6.7K input tokens) returned `status: incomplete, reason: max_output_tokens`; reasoning tokens count against the cap. Result: "memo response was incomplete", 5/6 saved, plan blocked.
-- **Fix** standard memo `max_output_tokens` raised from 8,000 to 16,000 (`src/providers/api.ts`). Billed only when used.
+### BUG-078 — Output token cap truncated the last extraction chunk and blocked the plan — FIXED 2026-12-04 by removing every output limit
+- **Found by** the opt-in live run (`tests/live/real-memo.spec.ts`): chunk 6 returned `status: incomplete, reason: max_output_tokens` at the old 8,000 cap and the plan blocked at 5/6.
+- **Rule** the owner bans any max-token logic. A first fix that raised the cap to 16,000 was wrong and was replaced. No request now carries `max_output_tokens`, `max_tokens` or `max_completion_tokens` (standard memo, contextual rewrite, Pi review, chat). The Pi transport policy rejects any of them, the route profiles and new routes carry no limit, the confirmation dialog no longer shows an "Output limit" line, and `route.maxOutputTokens` in older saved plans is read but ignored.
 
-### BUG-079 — Synthesis input over 80,000 characters blocks a 6-chunk plan with no recovery — OPEN, found 2026-12-04 (live run)
-- **Found by** the same live run after BUG-078: all 6 extractions saved, then "Synthesis input exceeds 80,000 characters. No synthesis request was sent." Extractions returned 28–68K characters each against a prompt target of about 12K, because the model treats the budget as a hint. Plans of 6 chunks get no hierarchical merge (`pipelineMergeCount`), so nothing absorbs the overflow.
-- **Impact** a long meeting can pay for every extraction and then get no memo. The synthetic fixture is repetitive (every passage is a distinct "decision"), so real meetings are likely lighter, but the failure mode is real.
-- **Direction** when saved facts overflow the synthesis budget, run the existing hierarchical merge on the saved extractions instead of stopping; or derive the merge count from a measured size rather than the chunk count. Needs a design decision (extra requests, schema `merges` after plan creation).
+### BUG-079 — Synthesis input over 80,000 characters blocked a 6-chunk plan with no recovery — FIXED 2026-12-04
+- **Found by** the live run: all 6 extractions saved, then "Synthesis input exceeds 80,000 characters" because the model returned 28–68K characters per chunk against a 12K prompt target.
+- **Fix** when the saved facts overflow, the runner now measures them and adds merge steps sized from the text (`mergeGroups`, longest adjacent runs that fit one request), keeps every saved extraction, and stops so the person confirms the extra requests; the confirmation already lists the merge count. If one extraction alone does not fit, it still blocks with the original message. Output length is never controlled with a token limit. Covered by a unit test; not yet re-run against the live provider.
 
 ## Fixed in this audit
 

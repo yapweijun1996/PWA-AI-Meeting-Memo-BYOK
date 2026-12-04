@@ -973,3 +973,44 @@ test("a meeting beyond the flat limit merges in groups before one final synthesi
   const restored = await readBackup(new File([JSON.stringify(result)], "merged.json"));
   expect(restored.meeting.memoPipelines).toEqual(result.memoPipelines);
 }, 120_000);
+
+test("oversized saved facts add merge steps sized from measured text and resume without paying for extraction again", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", {});
+  const m = await saveMeeting(longMeeting());
+  const p = planMemo(m, selection.provider, selection.model)!;
+  const kinds: string[] = [];
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = vi.fn(async (_url: unknown, options: { body: string }) => {
+    const request = JSON.parse(options.body);
+    bodies.push(request);
+    const input = JSON.parse(request.input);
+    const kind = !input.facts ? "extract" : request.instructions.includes("Merge the supplied") ? "merge" : "synthesis";
+    kinds.push(kind);
+    if (kind !== "extract") return response(options.body);
+    const reply = await response(options.body).json();
+    const item = JSON.parse(reply.output[0].content[0].text).items[0];
+    item.text = "x".repeat(10000);
+    reply.output[0].content[0].text = JSON.stringify({ items: Array.from({ length: 5 }, () => ({ ...item })) });
+    return new Response(JSON.stringify(reply));
+  });
+  vi.stubGlobal("fetch", fetch);
+  await expect(runMemoPipeline(m, selection, p)).rejects.toThrow("Merge steps were added");
+  expect(kinds).toEqual(Array(p.chunks.length).fill("extract"));
+  const blocked = (await getMeeting(m.id))!;
+  const plan = blocked.memoPipelines![0];
+  expect(plan.state).toBe("blocked");
+  expect(plan.mergeGroups!.reduce((total, size) => total + size, 0)).toBe(p.chunks.length);
+  expect(plan.mergeGroups!.length).toBeGreaterThan(1);
+  expect(plan.merges).toHaveLength(plan.mergeGroups!.length);
+  expect(validateMeeting(JSON.parse(JSON.stringify(blocked))).memoPipelines).toEqual(blocked.memoPipelines);
+  // No output limit of any kind is ever requested.
+  for (const body of bodies) expect(Object.keys(body).filter(key => /max_.*tokens/.test(key))).toEqual([]);
+  const result = await runMemoPipeline(blocked, selection, plan, true);
+  expect(kinds).toEqual([
+    ...Array(p.chunks.length).fill("extract"),
+    ...Array(plan.mergeGroups!.length).fill("merge"),
+    "synthesis",
+  ]);
+  expect(result.memoPipelines![0].state).toBe("completed");
+});

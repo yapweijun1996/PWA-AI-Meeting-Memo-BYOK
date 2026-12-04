@@ -42,6 +42,7 @@ const messages: Record<string, string> = {
   "The memo checkpoint would exceed the safe backup budget. No request was sent.": "纪要检查点将超过安全备份容量，尚未发送请求。",
   "Extraction exceeds 8,000 characters. Results were not truncated; review the paid attempt.": "提取结果超过 8,000 字符。结果未被截断，请核对本次付费请求。",
   "Synthesis input exceeds 80,000 characters. No synthesis request was sent.": "合成输入超过 80,000 字符，尚未发送合成请求。",
+  "The saved facts are too large for one synthesis request. Merge steps were added to the plan. Saved extractions are kept; review the plan and confirm to continue.": "已保存的事实内容超过一次合成请求能容纳的大小，已在计划中加入归并步骤。已保存的提取结果保留；请查看计划并确认后继续。",
   "The confirmed memo plan changed. Open the confirmation again.": "已确认的纪要计划发生改变，请重新打开确认窗口。",
   "Review the previous paid outcome before confirming another attempt.": "再次确认前请先核对之前付费请求的结果。",
   "This meeting changed or has an unfinished request. Reload before submitting.": "此会议已更改或有未完成请求，请重新加载后再提交。",
