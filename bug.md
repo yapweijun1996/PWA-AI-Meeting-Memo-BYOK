@@ -70,6 +70,10 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 ### BUG-076 — "Immersive follow keeps a whole top row" never settled on a phone viewport — NOT A PRODUCT DEFECT, test assumption fixed 2026-12-04
 - **Status** closed. On phones the transcript starts closed (by design), so the list the test measured was not rendered. The test now opens it through "Reading" first.
 
+### BUG-077 — Intermittent "meeting chat streams reasoning" failure — NOT A PRODUCT DEFECT, test locator fixed 2026-12-04
+- **Status** closed. Reproduced at 3 of 270 runs (`--repeat-each=15 --workers=4`): `locator(".chat-reasoning")` hit a strict-mode violation because the chat shows one reasoning entry per agent turn, and depending on stream timing both the first-turn and second-turn entries were visible at once.
+- The assertion now targets `.first()`. After the change 150 consecutive runs (workers up to 6) passed.
+
 ## Fixed in this audit
 
 ### BUG-064 — Stale browser tests after the unified memo pipeline (18 cases)

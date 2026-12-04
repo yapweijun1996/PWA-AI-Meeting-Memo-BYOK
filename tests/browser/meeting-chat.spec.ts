@@ -49,7 +49,7 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
   const log = page.getByRole("log");
   await expect(log.getByText("Reading passages")).toBeVisible();
   await expect(log.getByText("1 passages read")).toBeVisible();
-  await expect(log.locator(".chat-reasoning")).toBeVisible();
+  await expect(log.locator(".chat-reasoning").first()).toBeVisible();
   await expect(log.getByText(/The opening says this\./)).toBeVisible();
   const cite = log.locator(".chat-cite");
   await expect(log.locator(".chat-usage")).toContainText(/This message: 2 requests · input 20 · output 10/);
