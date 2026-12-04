@@ -70,5 +70,10 @@ test("long meeting memo through the real pipeline", async ({ page }) => {
   await page.waitForTimeout(2000);
   console.log(`REQUESTS sent=${sent} (cap ${cap}) inputChars=${inputChars}`);
   console.log(`PROGRESS: ${(await progress.innerText().catch(() => "n/a")).slice(0, 400)}`);
+  const alerts = await page.getByRole("alert").allInnerTexts();
+  console.log(`ALERTS: ${JSON.stringify(alerts).slice(0, 1500)}`);
+  const main = await page.locator("main").innerText();
+  const history = main.indexOf("Processing history");
+  console.log(`HISTORY: ${main.slice(history, history + 1500).replace(/\s+/g, " ")}`);
   console.log(`RESULT: ${(await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 900)}`);
 });
