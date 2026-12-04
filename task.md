@@ -8,10 +8,10 @@ Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improv
 - [ ] AUD04 — Investigate the reproducible 60 s timeout in `speaker-review.spec.ts:2797` (BUG-065).
 - [x] AUD05 — Triage the mobile-viewport failures (BUG-072: ~70 desktop-only selectors, ~12 open) and add the phone suite `tests/mobile` (`npm run test:e2e:mobile`).
 - [x] AUD06 — Nightly full browser/catalogue/PWA run on `main` (never deploys); fixtures still to be sized from product constants (IMP-029).
-- [x] AUD07 — Harden the key probe (BUG-066) and the chat overlap/lock and history cap (BUG-067, BUG-068). Chat now shows per-message usage and cost (2026-12-04); still open: saving chat usage into the meeting, 75% compaction.
+- [x] AUD07 — Harden the key probe (BUG-066) and the chat overlap/lock and history cap (BUG-067, BUG-068). Chat shows and saves per-message usage and cost, and compacts history to the 75% window budget with a local digest (2026-12-04).
 - [x] AUD08 — Gap-merged memos are now marked explicitly (BUG-069 fixed); the model window registry now covers gpt-6-luna and gpt-6.1-sol (BUG-070 fixed 2026-12-04).
 - [ ] AUD09 — Owner-authorized real-provider smoke run with usage and prompt-cache evidence (IMP-035); WebKit and physical-device acceptance remain open under REL02.
-- [ ] AUD10 — 75% window-based compaction for Pi, unchanged from the open item carried over from 2026-12-03 planning.
+- [ ] AUD10 — 75% window-based compaction for the Pi review path (chat now has it; the review path's own ceiling work was done on `927dc69`, verify against a real provider).
 
 # Quality-first delivery — 2026-11-17
 

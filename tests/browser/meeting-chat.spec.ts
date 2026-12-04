@@ -53,6 +53,17 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
   await expect(log.getByText(/The opening says this\./)).toBeVisible();
   const cite = log.locator(".chat-cite");
   await expect(log.locator(".chat-usage")).toContainText(/This message: 2 requests · input 20 · output 10/);
+  // The same usage is written into the meeting record so it survives reload and appears in backups.
+  await expect.poll(() => page.evaluate(async id => new Promise<number>((resolve, reject) => {
+    const request = indexedDB.open("meeting-memo-byok-v1");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const get = db.transaction("meetings").objectStore("meetings").get(id);
+      get.onsuccess = () => { db.close(); resolve((get.result?.chatUsage ?? []).length); };
+      get.onerror = () => reject(get.error);
+    };
+  }), meeting.id)).toBe(1);
   await expect(cite).toHaveCount(1);
   await page.screenshot({ path: process.env.CHAT_SHOT_DESKTOP ?? "test-results/chat-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -77,6 +77,8 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
           if (usage.costUsd !== null) sessionCost.current = (sessionCost.current ?? 0) + usage.costUsd;
           setEntries(previous => [...previous, { id: `usage:${crypto.randomUUID()}`, kind: "usage", usage, sessionCostUsd: sessionCost.current }]);
         },
+        onCompact: turns => setEntries(previous => [...previous, { id: `notice:${crypto.randomUUID()}`, kind: "notice", tone: "info", text: t(`${turns} earlier turn(s) were summarized locally to stay inside the model window.`, `为了不超出模型窗口，已在本地把更早的 ${turns} 轮对话压缩成摘要。`) }]),
+        onMeetingSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
         onMemoSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
       });
       // Same cross-tab lock as memo jobs, so chat and a memo run in another tab never overlap.

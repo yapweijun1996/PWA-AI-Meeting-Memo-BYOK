@@ -287,11 +287,30 @@ const AudioSchema = z.object({
   }
 });
 
+/** Provider usage for one "Ask the meeting" message. Informational; never used to gate or retry a request. */
+export const ChatUsageRecordSchema = z.object({
+  id: key,
+  at: z.string().max(80),
+  provider: z.enum(["openai", "openrouter"]),
+  model: z.string().max(100),
+  requests: z.number().int().positive().max(100),
+  inputTokens: z.number().int().nonnegative(),
+  cachedInputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  /** Summed USD cost; null when the provider reported none. */
+  costUsd: z.number().nonnegative().nullable(),
+  /** True when the cost was reported by the provider, false when estimated from catalog prices. */
+  costFromProvider: z.boolean(),
+}).strict();
+export type ChatUsageRecord = z.infer<typeof ChatUsageRecordSchema>;
+export const MAX_CHAT_USAGE_RECORDS = 200;
+
 export const MeetingSchema = z
   .object({
     schemaVersion: z.union([z.literal(1), z.literal(2)]),
     memoPipelines: z.array(MemoPipelineSchema).max(30).optional(),
     memoAgents: z.array(MemoAgentPlanSchema).max(30).optional(),
+    chatUsage: z.array(ChatUsageRecordSchema).max(MAX_CHAT_USAGE_RECORDS).optional(),
     version: z.number().int().nonnegative(),
     id: key,
     title: z.string().min(1).max(160),
@@ -445,6 +464,8 @@ export function validateMeeting(value: unknown): Meeting {
     throw new Error("Pipeline data requires meeting schema version 2.");
   if (m.schemaVersion === 1 && m.memoAgents !== undefined)
     throw new Error("Agent memo data requires meeting schema version 2.");
+  if (m.schemaVersion === 1 && m.chatUsage !== undefined)
+    throw new Error("Chat usage data requires meeting schema version 2.");
   const agents = new Map((m.memoAgents ?? []).map(plan => [plan.id, plan]));
   if (agents.size !== (m.memoAgents?.length ?? 0)) throw new Error("Duplicate memo agent identity.");
   for (const job of m.jobs) {

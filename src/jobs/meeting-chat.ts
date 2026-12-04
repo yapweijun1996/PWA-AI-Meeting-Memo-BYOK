@@ -1,10 +1,11 @@
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import { clientDraft, MEMO_TEMPLATES, memoSpeakerLabel, templateInstruction, type MemoTemplate } from "../domain/memo-templates";
-import { id, MemoItemSchema, MAX_JOBS, ref, type Meeting, type MemoItem } from "../domain/model";
+import { id, MemoItemSchema, MAX_JOBS, MAX_CHAT_USAGE_RECORDS, ref, type Meeting, type MemoItem } from "../domain/model";
 import { memoLanguageInstruction, type MemoOutputLanguage } from "../domain/memo-language";
 import { MEMO_AGENT_MAX_RANGE_SEGMENTS, redactAgentSecret } from "../domain/memo-agent-contract";
 import { AGENT_ROUTE_PROFILES, newAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
 import { summarizeChatUsage, type ChatUsage } from "./meeting-chat-feed";
+import { chatHistoryBudgetBytes, compactChatHistory } from "./chat-compaction";
 import { mergeConsulted, readAgentTranscript, searchAgentTranscript } from "../providers/agent-transcript";
 import { normalizeMemo } from "../providers/api";
 import type { Selection } from "../providers/credentials";
@@ -15,21 +16,6 @@ import { getMeeting, saveMeeting } from "../storage/repository";
 export const CHAT_MAX_REQUESTS_PER_MESSAGE = 16;
 export const CHAT_MAX_LOOKUPS_PER_MESSAGE = 40;
 const CHAT_MAX_MEMO_ITEMS = 60;
-/** Serialized-character budget for earlier turns resent with each message (about 30k tokens). */
-export const CHAT_HISTORY_MAX_CHARS = 120_000;
-
-/**
- * Drop the oldest whole turns (a user message and everything it triggered, tool calls included) until the
- * remaining history fits the budget. The most recent turn is always kept, and a turn is never split, so
- * tool calls and their results stay paired.
- */
-export function trimChatHistory(history: readonly AgentMessage[], maxChars = CHAT_HISTORY_MAX_CHARS): AgentMessage[] {
-  const starts = history.flatMap((message, index) => (message.role === "user" ? [index] : []));
-  const size = (from: number, to: number) => history.slice(from, to).reduce((sum, message) => sum + JSON.stringify(message).length, 0);
-  let first = 0;
-  while (first < starts.length - 1 && size(starts[first], history.length) > maxChars) first++;
-  return starts.length ? history.slice(starts[first]) : history.slice();
-}
 
 export interface MeetingChatRun {
   meeting: Meeting;
@@ -41,8 +27,12 @@ export interface MeetingChatRun {
   outputLanguage: MemoOutputLanguage;
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
+  /** Called when earlier turns were replaced by a local digest to stay inside the model window. */
+  onCompact?: (compactedTurns: number) => void;
   /** Called once per message, even when it failed, with the usage the provider reported. */
   onUsage?: (usage: ChatUsage) => void;
+  /** Called after chat usage was written into the meeting record, with the saved meeting. */
+  onMeetingSaved?: (meeting: Meeting) => void;
   /** Called after propose_memo saved a new draft version. */
   onMemoSaved: (meeting: Meeting, memoId: string) => void;
 }
@@ -72,6 +62,18 @@ const memoItemSchema = {
   required: ["type", "text", "source_segment_ids"],
   additionalProperties: false,
 };
+
+/** Append one usage record to the stored meeting (newest 200 kept). Returns the saved meeting, or undefined if it is gone. */
+export async function recordChatUsage(meetingId: string, usage: ChatUsage, provider: "openai" | "openrouter", model: string): Promise<Meeting | undefined> {
+  const latest = await getMeeting(meetingId);
+  if (!latest) return undefined;
+  const record = {
+    id: id(), at: new Date().toISOString(), provider, model,
+    requests: Math.min(usage.requests, 100), inputTokens: usage.inputTokens, cachedInputTokens: usage.cachedInputTokens, outputTokens: usage.outputTokens,
+    costUsd: usage.costUsd, costFromProvider: usage.costFromProvider,
+  };
+  return saveMeeting({ ...latest, schemaVersion: 2, chatUsage: [...(latest.chatUsage ?? []), record].slice(-MAX_CHAT_USAGE_RECORDS) });
+}
 
 export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[]> {
   const key = run.key.trim();
@@ -183,13 +185,16 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
   const forward = () => controller.abort();
   run.signal.addEventListener("abort", forward, { once: true });
   if (run.signal.aborted) controller.abort();
+  const systemPrompt = chatSystemPrompt(frozen, run.outputLanguage);
+  const compacted = compactChatHistory(run.history, chatHistoryBudgetBytes(route, new TextEncoder().encode(systemPrompt).length));
+  if (compacted.compactedTurns) run.onCompact?.(compacted.compactedTurns);
   const agent: InstanceType<typeof Agent> = new Agent({
     toolExecution: "sequential",
     identity: { attribution: null },
     initialState: {
       model,
-      systemPrompt: chatSystemPrompt(frozen, run.outputLanguage),
-      messages: trimChatHistory(run.history),
+      systemPrompt,
+      messages: compacted.messages,
       tools,
       thinkingLevel: route.reasoning,
     },
@@ -226,7 +231,11 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
     return agent.state.messages.slice();
   } finally {
     const usage = summarizeChatUsage(agent.state.messages);
-    if (usage) run.onUsage?.(usage);
+    if (usage) {
+      run.onUsage?.(usage);
+      // Informational only: a failed save must never turn a finished chat message into an error.
+      await recordChatUsage(run.meeting.id, usage, profile.provider, profile.model).then(saved => { if (saved) run.onMeetingSaved?.(saved); }, () => undefined);
+    }
     unsubscribe();
     run.signal.removeEventListener("abort", forward);
   }
