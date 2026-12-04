@@ -115,8 +115,13 @@ test("a second compaction carries the earlier digest forward instead of losing i
 
 test("the history budget is the 75% request ceiling minus the system prompt and a turn reserve", () => {
   const budget = chatHistoryBudgetBytes({ profile: "openai-luna-v1" }, 20_000);
-  expect(budget).toBeGreaterThan(1_000_000);
+  expect(budget).toBeGreaterThan(300_000);
   expect(chatHistoryBudgetBytes({ profile: "openai-luna-v1" }, 1e12)).toBe(64 * 1024);
+  // The default stays under 90% of the 272K price tier; the window mode allows the larger 75% ceiling.
+  const tier = chatHistoryBudgetBytes({ profile: "openai-luna-v1" }, 20_000);
+  const window = chatHistoryBudgetBytes({ profile: "openai-luna-v1" }, 20_000, "window");
+  expect(tier + 20_000 + 256 * 1024).toBe(Math.floor(272_000 * 0.9 * 2.5));
+  expect(window).toBeGreaterThan(tier * 2);
 });
 
 test("chat usage is appended to the stored meeting and capped at 200 records", async () => {

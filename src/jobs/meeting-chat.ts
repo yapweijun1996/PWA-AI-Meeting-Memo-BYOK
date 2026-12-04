@@ -5,7 +5,7 @@ import { memoLanguageInstruction, type MemoOutputLanguage } from "../domain/memo
 import { MEMO_AGENT_MAX_RANGE_SEGMENTS, redactAgentSecret } from "../domain/memo-agent-contract";
 import { AGENT_ROUTE_PROFILES, newAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
 import { summarizeChatUsage, type ChatUsage } from "./meeting-chat-feed";
-import { chatHistoryBudgetBytes, compactChatHistory } from "./chat-compaction";
+import { chatHistoryBudgetBytes, compactChatHistory, type ChatHistoryBudget } from "./chat-compaction";
 import { mergeConsulted, readAgentTranscript, searchAgentTranscript } from "../providers/agent-transcript";
 import { normalizeMemo } from "../providers/api";
 import type { Selection } from "../providers/credentials";
@@ -27,6 +27,8 @@ export interface MeetingChatRun {
   outputLanguage: MemoOutputLanguage;
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
+  /** History budget: stay under the long-context price tier (default) or use the full 75% window ceiling. */
+  historyBudget?: ChatHistoryBudget;
   /** Called when earlier turns were replaced by a local digest to stay inside the model window. */
   onCompact?: (compactedTurns: number) => void;
   /** Called once per message, even when it failed, with the usage the provider reported. */
@@ -186,7 +188,7 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
   run.signal.addEventListener("abort", forward, { once: true });
   if (run.signal.aborted) controller.abort();
   const systemPrompt = chatSystemPrompt(frozen, run.outputLanguage);
-  const compacted = compactChatHistory(run.history, chatHistoryBudgetBytes(route, new TextEncoder().encode(systemPrompt).length));
+  const compacted = compactChatHistory(run.history, chatHistoryBudgetBytes(route, new TextEncoder().encode(systemPrompt).length, run.historyBudget));
   if (compacted.compactedTurns) run.onCompact?.(compacted.compactedTurns);
   const agent: InstanceType<typeof Agent> = new Agent({
     toolExecution: "sequential",

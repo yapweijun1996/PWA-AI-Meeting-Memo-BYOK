@@ -1,5 +1,6 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { agentRequestBytes, type AgentRoute } from "../domain/memo-agent-route";
+import { AGENT_BYTES_PER_TOKEN, AGENT_ROUTE_PROFILES, agentRequestBytes, type AgentRoute } from "../domain/memo-agent-route";
+import { longContextPriceTierTokens } from "../domain/model-windows";
 
 /** Room kept for the new question and the lookups its own turn performs, on top of the system prompt. */
 export const CHAT_TURN_RESERVE_BYTES = 256 * 1024;
@@ -10,13 +11,23 @@ const LINE_CHARS = 280;
 
 const bytes = (message: AgentMessage) => new TextEncoder().encode(JSON.stringify(message)).length;
 
+/** Share of the price tier a request may use, because bytes-per-token is only an estimate. */
+const PRICE_TIER_SAFETY = 0.9;
+/** `price-tier` keeps a whole request under the provider's long-context price threshold; `window` allows up to the 75% window ceiling. */
+export type ChatHistoryBudget = "price-tier" | "window";
+
 /**
  * Serialized bytes of earlier chat turns that may be resent with the next message. The request ceiling is
- * already 75% of the route's declared window (see memo-agent-route.ts); the system prompt and a reserve
- * for the new turn come off the top.
+ * the lower of the route's 75% window ceiling (see memo-agent-route.ts) and, by default, 90% of the model's
+ * long-context price tier, so a long chat does not silently move every request into the higher price band.
+ * The system prompt and a reserve for the new turn come off the top. Bytes per token is an estimate, so
+ * the tier is avoided on a best-effort basis, not guaranteed.
  */
-export function chatHistoryBudgetBytes(route: Pick<AgentRoute, "profile">, systemPromptBytes: number): number {
-  return Math.max(MIN_HISTORY_BYTES, agentRequestBytes(route) - systemPromptBytes - CHAT_TURN_RESERVE_BYTES);
+export function chatHistoryBudgetBytes(route: Pick<AgentRoute, "profile">, systemPromptBytes: number, mode: ChatHistoryBudget = "price-tier"): number {
+  let ceiling = agentRequestBytes(route);
+  const tier = mode === "price-tier" ? longContextPriceTierTokens(AGENT_ROUTE_PROFILES[route.profile].model) : undefined;
+  if (tier) ceiling = Math.min(ceiling, Math.floor(tier * PRICE_TIER_SAFETY * AGENT_BYTES_PER_TOKEN));
+  return Math.max(MIN_HISTORY_BYTES, ceiling - systemPromptBytes - CHAT_TURN_RESERVE_BYTES);
 }
 
 const textOf = (message: AgentMessage): string => {

@@ -33,6 +33,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [cheap, setCheap] = useState(true);
   const history = useRef<AgentMessage[]>([]);
   const turn = useRef(0);
   const sessionCost = useRef<number | null>(null);
@@ -77,6 +78,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
           if (usage.costUsd !== null) sessionCost.current = (sessionCost.current ?? 0) + usage.costUsd;
           setEntries(previous => [...previous, { id: `usage:${crypto.randomUUID()}`, kind: "usage", usage, sessionCostUsd: sessionCost.current }]);
         },
+        historyBudget: cheap ? "price-tier" : "window",
         onCompact: turns => setEntries(previous => [...previous, { id: `notice:${crypto.randomUUID()}`, kind: "notice", tone: "info", text: t(`${turns} earlier turn(s) were summarized locally to stay inside the model window.`, `为了不超出模型窗口，已在本地把更早的 ${turns} 轮对话压缩成摘要。`) }]),
         onMeetingSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
         onMemoSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
@@ -119,6 +121,8 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
       </div>
       <label className="meeting-chat-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
         {t(`Transcript passages Pi reads are sent to ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"} with your key. Charges may apply; chat is not saved.`, `Pi 读取的转录段落会用你的密钥发送给 ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"}，可能产生费用；聊天记录不会保存。`)}</label>
+      <label className="meeting-chat-consent"><input type="checkbox" checked={cheap} onChange={event => setCheap(event.target.checked)} />
+        {t("Keep long chats under the provider's higher-price input tier (older turns are summarized sooner).", "让长对话保持在服务商涨价输入档之内（更早的对话会更早被压缩成摘要）。")}</label>
       <form className="meeting-chat-form" onSubmit={event => { event.preventDefault(); if (canSend) void send(draft); }}>
         <textarea value={draft} rows={2} placeholder={t("Ask a question, or say how the memo should look…", "提问，或说明纪要想要的重点和格式…")}
           aria-label={t("Message to Pi", "发给 Pi 的消息")} onChange={event => setDraft(event.target.value)}

@@ -12,8 +12,20 @@ const DECLARED_WINDOW_TOKENS: Readonly<Record<string, number>> = {
   "gpt-6.1-sol": 1_050_000,
 };
 
+/**
+ * Input size above which the provider bills the whole request at a higher rate (2x input and cache
+ * rates, 1.5x output for gpt-6-luna and gpt-6.1-sol, per the same OpenAI model pages). Unknown models
+ * have no declared tier.
+ */
+const LONG_CONTEXT_PRICE_TIER_TOKENS: Readonly<Record<string, number>> = {
+  "gpt-6-luna": 272_000,
+  "gpt-6.1-sol": 272_000,
+};
+
 /** Accepts a bare OpenAI id or an OpenRouter id with the `openai/` prefix, any letter case. */
 export const normalizeModelId = (model: string) => model.trim().toLowerCase().replace(/^openai\//, "");
 
 export const declaredWindowTokens = (model: string): number | undefined => DECLARED_WINDOW_TOKENS[normalizeModelId(model)];
 export const knownWindowModels = () => Object.keys(DECLARED_WINDOW_TOKENS);
+
+export const longContextPriceTierTokens = (model: string): number | undefined => LONG_CONTEXT_PRICE_TIER_TOKENS[normalizeModelId(model)];
