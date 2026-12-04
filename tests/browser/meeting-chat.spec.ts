@@ -52,6 +52,7 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
   await expect(log.locator(".chat-reasoning")).toBeVisible();
   await expect(log.getByText(/The opening says this\./)).toBeVisible();
   const cite = log.locator(".chat-cite");
+  await expect(log.locator(".chat-usage")).toContainText(/This message: 2 requests · input 20 · output 10/);
   await expect(cite).toHaveCount(1);
   await page.screenshot({ path: process.env.CHAT_SHOT_DESKTOP ?? "test-results/chat-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -33,6 +33,17 @@ type Props = {
 export function AgentFeedEntry({ entry, segments, onOpen, assistantMode = "answer" }: Props) {
   const language = useUiLanguage();
   const t = (en: string, zh: string) => translateUi(language, en, zh);
+  if (entry.kind === "usage") {
+    const { usage } = entry;
+    const money = (value: number) => `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
+    const count = (value: number) => value.toLocaleString(language);
+    return <p className="chat-usage" role="status">
+      {t("This message", "本条消息")}: {count(usage.requests)} {t("requests", "次请求")} · {t("input", "输入")} {count(usage.inputTokens)}
+      {usage.cachedInputTokens ? ` (${t("cached", "缓存")} ${count(usage.cachedInputTokens)})` : ""} · {t("output", "输出")} {count(usage.outputTokens)}
+      {usage.costUsd !== null ? ` · ${usage.costFromProvider ? t("cost", "费用") : t("est. cost", "估算费用")} ${money(usage.costUsd)}` : ` · ${t("cost not reported", "未返回费用")}`}
+      {entry.sessionCostUsd !== null && entry.sessionCostUsd !== usage.costUsd ? ` · ${t("chat total", "本次聊天合计")} ${money(entry.sessionCostUsd)}` : ""}
+    </p>;
+  }
   if (entry.kind === "user") return <div className="chat-row chat-user"><p>{entry.text}</p></div>;
   if (entry.kind === "reasoning" && entry.done && !entry.text.trim()) return null;
   if (entry.kind === "reasoning") return <details className="chat-reasoning">

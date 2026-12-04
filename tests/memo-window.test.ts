@@ -30,3 +30,16 @@ test("a larger window can keep a meeting within the flat eight-chunk plan", () =
   expect(large.chunks.length).toBeLessThanOrEqual(8);
   expect(large.merges).toBeUndefined();
 });
+
+import { declaredWindowTokens, knownWindowModels } from "../src/domain/model-windows";
+
+test("every routed memo model has a declared window, whatever the prefix or case", () => {
+  for (const model of ["gpt-6-luna", "gpt-6.1-sol"]) {
+    expect(declaredWindowTokens(model)).toBe(1_050_000);
+    expect(declaredWindowTokens(`openai/${model}`)).toBe(1_050_000);
+    expect(declaredWindowTokens(` OpenAI/${model.toUpperCase()} `)).toBe(1_050_000);
+    expect(memoWindowChars(model)).toBe(memoWindowChars("gpt-6-luna"));
+  }
+  expect(declaredWindowTokens("some-small-model")).toBeUndefined();
+  expect(knownWindowModels()).toContain("gpt-6.1-sol");
+});

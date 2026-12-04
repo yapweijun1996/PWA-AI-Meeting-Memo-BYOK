@@ -4,6 +4,7 @@ import { id, MemoItemSchema, MAX_JOBS, ref, type Meeting, type MemoItem } from "
 import { memoLanguageInstruction, type MemoOutputLanguage } from "../domain/memo-language";
 import { MEMO_AGENT_MAX_RANGE_SEGMENTS, redactAgentSecret } from "../domain/memo-agent-contract";
 import { AGENT_ROUTE_PROFILES, newAgentRoute, type AgentRoute } from "../domain/memo-agent-route";
+import { summarizeChatUsage, type ChatUsage } from "./meeting-chat-feed";
 import { mergeConsulted, readAgentTranscript, searchAgentTranscript } from "../providers/agent-transcript";
 import { normalizeMemo } from "../providers/api";
 import type { Selection } from "../providers/credentials";
@@ -40,6 +41,8 @@ export interface MeetingChatRun {
   outputLanguage: MemoOutputLanguage;
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
+  /** Called once per message, even when it failed, with the usage the provider reported. */
+  onUsage?: (usage: ChatUsage) => void;
   /** Called after propose_memo saved a new draft version. */
   onMemoSaved: (meeting: Meeting, memoId: string) => void;
 }
@@ -222,6 +225,8 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
       throw new Error(redactAgentSecret(last.errorMessage ?? "The chat request stopped.", key).slice(0, 500));
     return agent.state.messages.slice();
   } finally {
+    const usage = summarizeChatUsage(agent.state.messages);
+    if (usage) run.onUsage?.(usage);
     unsubscribe();
     run.signal.removeEventListener("abort", forward);
   }

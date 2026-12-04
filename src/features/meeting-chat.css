@@ -35,3 +35,4 @@
 @media (max-width: 520px) { .meeting-chat-form { grid-template-columns: 1fr; } .chat-user { max-width: 100%; } }
 .live-agent-feed { grid-column: 1 / -1; display: grid; gap: 6px; max-height: 240px; overflow: auto; overscroll-behavior: contain; padding-top: 8px; border-top: 1px solid var(--processing-border); }
 .chat-reasoning summary::after { content: none; }
+.chat-usage { margin: 0; color: var(--muted); overflow-wrap: anywhere; }

@@ -94,3 +94,16 @@ test("history trimming drops whole oldest turns, keeps tool pairs and always kee
   expect(trimChatHistory(history, 1)).toEqual([history[6]]);
   expect(trimChatHistory([], 1)).toEqual([]);
 });
+
+import { summarizeChatUsage } from "../src/jobs/meeting-chat-feed";
+
+test("chat usage sums only the latest message's requests and labels estimated cost", () => {
+  const assistant = (input: number, output: number, cost?: { total: number; totalFromProvider?: boolean }) =>
+    ({ role: "assistant", content: [], usage: { input, output, cacheRead: 5, cacheWrite: 0, totalTokens: input + output, cost } }) as never;
+  const user = { role: "user", content: "q", timestamp: 0 } as never;
+  const old = [user, assistant(1000, 100, { total: 1 }), user];
+  expect(summarizeChatUsage(old)).toBeUndefined();
+  const messages = [...old, assistant(200, 20, { total: 0.01 }), assistant(300, 30, { total: 0.02, totalFromProvider: true })];
+  expect(summarizeChatUsage(messages)).toEqual({ requests: 2, inputTokens: 500, cachedInputTokens: 10, outputTokens: 50, costUsd: expect.closeTo(0.03, 6), costFromProvider: false });
+  expect(summarizeChatUsage([user, assistant(10, 1)])).toMatchObject({ costUsd: null });
+});

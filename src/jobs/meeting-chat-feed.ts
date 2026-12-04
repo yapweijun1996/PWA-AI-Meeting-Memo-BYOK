@@ -1,4 +1,4 @@
-import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
 
 /** UI-facing transcript of one meeting chat. Pure data so it can be tested without a browser. */
 export type ChatEntry =
@@ -14,7 +14,48 @@ export type ChatEntry =
       status: "running" | "done" | "error";
       summary: string;
     }
-  | { id: string; kind: "notice"; tone: "error" | "info"; text: string };
+  | { id: string; kind: "notice"; tone: "error" | "info"; text: string }
+  | { id: string; kind: "usage"; usage: ChatUsage; sessionCostUsd: number | null };
+
+/** Provider usage for one chat message (every request it needed, including tool rounds). */
+export type ChatUsage = {
+  requests: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  /** Summed cost in USD; null when no request reported any cost. */
+  costUsd: number | null;
+  /** True only when every counted cost was reported by the provider rather than estimated from catalog prices. */
+  costFromProvider: boolean;
+};
+
+type ReportedUsage = { input?: number; output?: number; cacheRead?: number; totalTokens?: number; cost?: { total?: number; totalFromProvider?: boolean } };
+
+/**
+ * Sum the usage of the assistant messages produced for the latest user message. Reads only data the
+ * provider returned; a request that failed before any usage arrived contributes nothing.
+ */
+export function summarizeChatUsage(messages: readonly AgentMessage[]): ChatUsage | undefined {
+  const start = messages.map(message => message.role).lastIndexOf("user");
+  const total: ChatUsage = { requests: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, costUsd: null, costFromProvider: true };
+  for (const message of messages.slice(start + 1)) {
+    if (message.role !== "assistant") continue;
+    const usage = (message as { usage?: ReportedUsage }).usage;
+    if (!usage) continue;
+    const input = usage.input ?? 0, output = usage.output ?? 0, cached = usage.cacheRead ?? 0;
+    if (!input && !output && !cached && !usage.totalTokens) continue;
+    total.requests++;
+    total.inputTokens += input;
+    total.cachedInputTokens += cached;
+    total.outputTokens += output;
+    const cost = usage.cost?.total;
+    if (typeof cost === "number" && Number.isFinite(cost) && cost > 0) {
+      total.costUsd = (total.costUsd ?? 0) + cost;
+      if (!usage.cost?.totalFromProvider) total.costFromProvider = false;
+    }
+  }
+  return total.requests ? total : undefined;
+}
 
 const MAX_ENTRY_TEXT = 60_000;
 const clip = (text: string) => (text.length > MAX_ENTRY_TEXT ? text.slice(-MAX_ENTRY_TEXT) : text);

@@ -35,6 +35,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
   const [consent, setConsent] = useState(false);
   const history = useRef<AgentMessage[]>([]);
   const turn = useRef(0);
+  const sessionCost = useRef<number | null>(null);
   const controller = useRef<AbortController>(undefined);
   const log = useRef<HTMLDivElement>(null);
   const meetingRef = useRef(meeting);
@@ -45,7 +46,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
   const segments = useMemo(() => meeting.segments, [meeting.segments]);
 
   useEffect(() => () => controller.current?.abort(), []);
-  useEffect(() => { history.current = []; setEntries([]); }, [meeting.id]);
+  useEffect(() => { history.current = []; sessionCost.current = null; setEntries([]); }, [meeting.id]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [entries]);
 
   async function send(text: string) {
@@ -71,6 +72,10 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
         onEvent: (event: AgentEvent) => {
           if (event.type === "turn_start") turn.current += 1;
           setEntries(previous => applyAgentEvent(previous, event, turn.current));
+        },
+        onUsage: usage => {
+          if (usage.costUsd !== null) sessionCost.current = (sessionCost.current ?? 0) + usage.costUsd;
+          setEntries(previous => [...previous, { id: `usage:${crypto.randomUUID()}`, kind: "usage", usage, sessionCostUsd: sessionCost.current }]);
         },
         onMemoSaved: saved => { meetingRef.current = saved; onMeetingUpdate(saved); },
       });
