@@ -144,7 +144,6 @@ export function MemoGenerationConfirmation({
                   <option value="low">{t("Low", "低")}</option><option value="medium">{t("Medium", "中")}</option><option value="high">{t("High", "高")}</option>
                 </select></Field>
               </div>
-              <p className="memo-confirm-hint">{t(`Output limit is set automatically from the route (${route.maxOutputTokens.toLocaleString("en-US")} tokens per request, including reasoning). It is a ceiling, not a charge.`, `输出上限由路线自动设定（每次请求 ${route.maxOutputTokens.toLocaleString("en-US")} token，含推理）。这是上限，不是收费额度。`)}</p>
               {routeLocked && <p className="memo-confirm-hint">{t("Continuing the saved route and parameters. They cannot change during this review.", "将继续使用已保存的路线和参数；本轮复核中不可更换。")}</p>}
               {!routeLocked && !missingKey && <AgentConnectionCheck route={route} provider={selection.provider} t={t} />}
               <p className="memo-confirm-hint">{t("Manual route; live account compatibility and memo quality are not benchmark-verified. Higher limits do not guarantee better results.", "手动路线；真实账户兼容性及纪要质量尚未经基准验证。更高上限不保证更好的结果。")}</p>

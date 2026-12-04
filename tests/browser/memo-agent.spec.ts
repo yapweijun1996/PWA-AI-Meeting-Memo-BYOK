@@ -533,7 +533,7 @@ for (const width of [390, 1440]) {
     let calls = 0;
     await page.route("https://openrouter.ai/api/v1/chat/completions", async route => {
       const body = route.request().postDataJSON();
-      expect(body).toMatchObject({ model: "openai/gpt-6-luna", reasoning: { effort: "medium" }, max_tokens: 32768, provider: { only: ["openai"], order: ["openai"], allow_fallbacks: false, require_parameters: true } });
+      expect(body).toMatchObject({ model: "openai/gpt-6-luna", reasoning: { effort: "medium" }, provider: { only: ["openai"], order: ["openai"], allow_fallbacks: false, require_parameters: true } });
       const first = calls++ === 0;
       const delta = first ? { tool_calls: [{ index: 0, id: "call-router", type: "function", function: { name: "read_transcript_range", arguments: '{"startIndex":0,"count":2}' } }] } : { content: memo(fixture.segments[0].id).content[0].text };
       await route.fulfill({ contentType: "text/event-stream", headers: { "Access-Control-Allow-Origin": "*" }, body: `data: ${JSON.stringify({ id: "synthetic-router", model: "openai/gpt-6-luna", provider: "OpenAI", choices: [{ index: 0, delta, finish_reason: first ? "tool_calls" : "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } })}\n\ndata: [DONE]\n\n` });
@@ -560,7 +560,7 @@ for (const width of [390, 1440]) {
     await dialog.getByRole("button", { name: "Generate new notes", exact: true }).click();
     await expect(page.locator(".memo-reading-text")).toHaveText("Synthetic selective review result");
     expect(calls).toBe(2);
-    expect((await backup(page)).memoAgents![0]).toMatchObject({ state: "completed", route: { version: 1, profile: "openrouter-luna-v1", reasoning: "medium", maxOutputTokens: 32768 } });
+    expect((await backup(page)).memoAgents![0]).toMatchObject({ state: "completed", route: { version: 1, profile: "openrouter-luna-v1", reasoning: "medium" } });
     await page.reload();
     await page.getByRole("tab", { name: /Meeting notes/ }).click();
     await expect(page.locator(".memo-reading-text")).toHaveText("Synthetic selective review result");

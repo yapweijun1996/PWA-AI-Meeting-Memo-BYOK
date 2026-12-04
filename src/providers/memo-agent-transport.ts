@@ -30,7 +30,8 @@ export function agentModel(
     input: ["text"],
     // Declared metadata retained from the original route; not a measured context envelope.
     contextWindow: 1050000,
-    maxTokens: route.maxOutputTokens,
+    // Required by the model type; no output limit is requested, so this value is never sent.
+    maxTokens: 0,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     ...(profile.provider === "openrouter"
       ? {
@@ -39,7 +40,6 @@ export function agentModel(
             supportsDeveloperRole: true,
             supportsReasoningEffort: true,
             supportsUsageInStreaming: true,
-            maxTokensField: "max_tokens" as const,
             thinkingFormat: "openrouter" as const,
             openRouterRouting: {
               only: [profile.upstream],
@@ -64,7 +64,6 @@ export async function streamAgentRoute(
     ...options,
     maxRetries: 0,
     reasoningEffort: route.reasoning,
-    maxTokens: route.maxOutputTokens,
   };
   if (model.api === "openai-responses") {
     const { stream } =
@@ -116,6 +115,10 @@ export function assertAgentTransport(
   const common =
     body.model === profile.model &&
     body.stream === true &&
+    // No output limit of any kind is ever requested.
+    body.max_tokens === undefined &&
+    body.max_output_tokens === undefined &&
+    body.max_completion_tokens === undefined &&
     !body.background &&
     !body.models &&
     !body.route &&
@@ -126,11 +129,9 @@ export function assertAgentTransport(
   const policy =
     profile.provider === "openai"
       ? body.store === false &&
-        body.reasoning?.effort === route.reasoning &&
-        body.max_output_tokens === route.maxOutputTokens
+        body.reasoning?.effort === route.reasoning
       : body.store === false &&
         body.reasoning?.effort === route.reasoning &&
-        body.max_tokens === route.maxOutputTokens &&
         body.provider?.allow_fallbacks === false &&
         body.provider?.require_parameters === true &&
         JSON.stringify(body.provider.only) ===

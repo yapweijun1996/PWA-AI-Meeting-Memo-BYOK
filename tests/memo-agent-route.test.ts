@@ -30,7 +30,6 @@ test("the pinned OpenRouter SDK serializes the frozen route without fallback or 
       model: selection.model,
       store: false,
       reasoning: { effort: "high" },
-      max_tokens: 32768,
       provider: {
         only: ["openai"],
         order: ["openai"],
@@ -115,7 +114,7 @@ test.each([429, 500, 503])(
 test("legacy execution parameters are preserved and unregistered or mismatched routes fail closed", () => {
   expect(
     resolveAgentRoute({ provider: "openai", model: "gpt-6-luna" }),
-  ).toMatchObject({ reasoning: "low", maxOutputTokens: 4096 });
+  ).toMatchObject({ reasoning: "low" });
   expect(() => resolveAgentRoute(selection)).toThrow("does not match");
   expect(() =>
     resolveAgentRoute({
@@ -133,7 +132,6 @@ test("transport policy rejects substitutions, unsupported tools and silent fallb
     model: selection.model,
     stream: true,
     store: false,
-    max_tokens: 32768,
     reasoning: { effort: "high" },
     provider: {
       only: ["openai"],
@@ -149,6 +147,8 @@ test("transport policy rejects substitutions, unsupported tools and silent fallb
     { plugins: [{ id: "web" }] },
     { reasoning: { effort: "low" } },
     { max_tokens: 4096 },
+    { max_output_tokens: 4096 },
+    { max_completion_tokens: 4096 },
     { store: true },
     { store: undefined },
     { tools: [{ type: "function", function: { name: "run_shell" } }] },
@@ -170,11 +170,12 @@ test("transport policy rejects substitutions, unsupported tools and silent fallb
   ).toThrow("destination");
 });
 
-test("new routes take their output ceiling from the route profile, not user input", () => {
+test("new routes carry no output limit and the request policy rejects one", () => {
   for (const profile of ["openai-luna-v1", "openrouter-luna-v1"] as const) {
     const selected = AGENT_ROUTE_PROFILES[profile];
     const created = newAgentRoute({ provider: selected.provider, model: selected.model });
-    expect(created.maxOutputTokens).toBe(selected.maxOutputTokens);
+    expect(created).not.toHaveProperty("maxOutputTokens");
+    expect(selected).not.toHaveProperty("maxOutputTokens");
   }
 });
 

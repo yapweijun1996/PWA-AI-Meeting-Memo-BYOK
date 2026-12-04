@@ -350,7 +350,7 @@ test("real Pi SSE transport saves each receipt, exact local tool evidence and fi
       expect(body.store).toBe(false);
       expect(body.stream).toBe(true);
       expect(body.reasoning.effort).toBe("high");
-      expect(body.max_output_tokens).toBe(32768);
+      expect(body).not.toHaveProperty("max_output_tokens");
       expect(init.cache).toBe("no-store");
       expect(init.credentials).toBe("omit");
       expect(init.redirect).toBe("error");
@@ -1058,7 +1058,7 @@ const routerFinal = (source: string) => routerSse({ content: final(source).conte
 test("OpenRouter Pi saves exact route, tool evidence, actual usage and backup without changing original notes", async () => {
   const { meeting, signal } = await setup();
   const plan = planAgentMemo(meeting, routerSelection, "zh-CN");
-  plan.route = { ...plan.route!, reasoning: "medium", maxOutputTokens: 16384 };
+  plan.route = { ...plan.route!, reasoning: "medium" };
   let calls = 0;
   const request = vi.fn(async (url, init) => {
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
@@ -1066,7 +1066,7 @@ test("OpenRouter Pi saves exact route, tool evidence, actual usage and backup wi
     expect(persisted.memoAgents![0].route).toEqual(plan.route);
     expect(persisted.jobs.at(-1)).toMatchObject({ state: "in_flight", provider: "openrouter", model: routerSelection.model });
     const body = JSON.parse(init.body);
-    expect(body).toMatchObject({ reasoning: { effort: "medium" }, max_tokens: 16384, provider: { only: ["openai"], allow_fallbacks: false, require_parameters: true } });
+    expect(body).toMatchObject({ reasoning: { effort: "medium" }, provider: { only: ["openai"], allow_fallbacks: false, require_parameters: true } });
     expect(init).toMatchObject({ redirect: "error", cache: "no-store", credentials: "omit" });
     if (++calls === 1) return routerCall();
     expect(body.messages.some((message: { role: string }) => message.role === "tool")).toBe(true);
@@ -1093,7 +1093,7 @@ test("legacy OpenAI checkpoints resume with low/4096 and keep their missing rout
   const request = vi.fn(async (_url, init) => {
     const body = JSON.parse(init.body);
     expect(body.reasoning.effort).toBe("low");
-    expect(body.max_output_tokens).toBe(4096);
+    expect(body).not.toHaveProperty("max_output_tokens");
     return ++calls === 1 ? agentSse([call()]) : agentSse([final(meeting.segments[0].id)]);
   });
   vi.stubGlobal("fetch", request);

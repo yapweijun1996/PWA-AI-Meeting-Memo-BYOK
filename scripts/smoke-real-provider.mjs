@@ -1,6 +1,6 @@
 // Bounded real-provider smoke run (IMP-035). Reads the key from OPENAI_API_KEY (or OPENROUTER_API_KEY with
 // SMOKE_PROVIDER=openrouter); the key is never printed. Costs a few cents at most: two ~3K-token requests
-// with max_output_tokens 120. Usage: OPENAI_API_KEY=... node scripts/smoke-real-provider.mjs [model]
+// and one short question each. Usage: OPENAI_API_KEY=... node scripts/smoke-real-provider.mjs [model]
 const provider = process.env.SMOKE_PROVIDER === "openrouter" ? "openrouter" : "openai";
 const key = (provider === "openrouter" ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY)?.trim();
 if (!key) { console.error(`Set ${provider === "openrouter" ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY"} first.`); process.exit(2); }
@@ -19,7 +19,7 @@ check(`model listed: ${model}`, ids.includes(model), ids.includes(model) ? "" : 
 // A shared prefix of roughly 3K tokens so the second request can hit the prompt cache (needs >= 1,024 tokens).
 const prefix = Array.from({ length: 220 }, (_, i) => `Passage ${i}: the team reviewed item ${i} and agreed on owner ${i % 7}.`).join("\n");
 async function ask(question) {
-  const body = { model, input: `${prefix}\n\nQuestion: ${question} Answer in one short sentence.`, max_output_tokens: 120, prompt_cache_key: "smoke-imp-035" };
+  const body = { model, input: `${prefix}\n\nQuestion: ${question} Answer in one short sentence.`, prompt_cache_key: "smoke-imp-035" };
   const response = await fetch(`${base}/responses`, { method: "POST", headers, body: JSON.stringify(body) });
   const json = await response.json().catch(() => ({}));
   return { status: response.status, json };

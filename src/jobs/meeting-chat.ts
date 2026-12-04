@@ -211,7 +211,6 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
         maxRetries: 0,
         reasoningEffort: route.reasoning,
         reasoningSummary: "auto",
-        maxTokens: route.maxOutputTokens,
         signal: AbortSignal.any([controller.signal, ...(options?.signal ? [options.signal] : [])]),
         fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
           if (++fetchCalls !== 1) throw new Error("Automatic provider retries are disabled.");
