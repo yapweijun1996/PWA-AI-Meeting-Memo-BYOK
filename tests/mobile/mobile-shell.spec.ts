@@ -94,3 +94,23 @@ test("the viewport is locked to scale 1 and respects safe areas", async ({ page 
   expect(viewport).toMatch(/initial-scale=1/);
   expect(viewport).toMatch(/viewport-fit=cover/);
 });
+
+test("the drawer shows the build version, update check and recent meetings", async ({ page }) => {
+  await seed(page);
+  await page.goto(base);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const sidebar = page.locator(".pwa-sidebar");
+  await expect(sidebar.getByText(/Version 0\./)).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Check for updates" })).toBeVisible();
+  await expect(page.locator(".sidebar-recent")).toBeVisible();
+});
+
+test("the autosave state stays visible on a phone", async ({ page }) => {
+  const meeting = await seed(page);
+  await page.goto(`${base}#/meetings/${meeting.id}`);
+  await page.getByRole("tab", { name: /Meeting notes/ }).click();
+  const state = page.locator(".save-state");
+  await expect(state).toBeVisible();
+  await expect(state).toContainText(/Saved locally|Unsaved changes|Saving/);
+  expect(await noHorizontalScroll(page)).toBe(true);
+});

@@ -3741,8 +3741,12 @@ details[open] > summary {
   .workspace-tabs > button > svg {
     display: none;
   }
+  /* The save state is a data-safety signal, so phones keep it on its own row below the tabs. */
   .save-state {
-    display: none;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-left: 0;
+    padding-bottom: 8px;
   }
   .workspace-tabs > button {
     font-size: var(--text-size-10);

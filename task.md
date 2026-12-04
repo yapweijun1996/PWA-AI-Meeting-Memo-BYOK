@@ -6,11 +6,12 @@ Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improv
 - [x] AUD02 — Full Chromium desktop e2e (450 cases) and a Pixel 7 run of the same suite. WebKit unavailable in the audit sandbox.
 - [x] AUD03 — Repair 18 stale browser tests left behind by the unified memo pipeline (BUG-064); 24/24 affected cases pass.
 - [ ] AUD04 — Investigate the reproducible 60 s timeout in `speaker-review.spec.ts:2797` (BUG-065).
-- [x] AUD05 — Triage the mobile-viewport failures (BUG-072: ~70 desktop-only selectors, ~12 open) and add the phone suite `tests/mobile` (`npm run test:e2e:mobile`).
+- [x] AUD05 — Triage the mobile-viewport failures (BUG-072 closed 2026-12-04; phone-layout defects BUG-073 to BUG-076 open) and add the phone suite `tests/mobile` (`npm run test:e2e:mobile`).
 - [x] AUD06 — Nightly full browser/catalogue/PWA run on `main` (never deploys); fixtures still to be sized from product constants (IMP-029).
 - [x] AUD07 — Harden the key probe (BUG-066) and the chat overlap/lock and history cap (BUG-067, BUG-068). Chat shows and saves per-message usage and cost, and compacts history to the 75% window budget with a local digest (2026-12-04).
 - [x] AUD08 — Gap-merged memos are now marked explicitly (BUG-069 fixed); the model window registry now covers gpt-6-luna and gpt-6.1-sol (BUG-070 fixed 2026-12-04).
 - [ ] AUD09 — Owner-authorized real-provider smoke run with usage and prompt-cache evidence (IMP-035); WebKit and physical-device acceptance remain open under REL02.
+- [ ] AUD11 — Fix the phone playback defects BUG-073 to BUG-076 with traces, starting with the caption-block jitter.
 - [ ] AUD10 — 75% window-based compaction for the Pi review path (chat now has it; the review path's own ceiling work was done on `927dc69`, verify against a real provider).
 
 # Quality-first delivery — 2026-11-17

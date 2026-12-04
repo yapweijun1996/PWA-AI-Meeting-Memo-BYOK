@@ -156,6 +156,7 @@ test("theme and palette persist with readable dark surfaces", async ({ page }) =
 });
 
 test("sidebar update feedback stays above the anchored update button", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1280) < 900, "The persistent sidebar is a drawer on phones; covered in tests/mobile.");
   await page.goto(settings);
   const sidebar = page.locator(".pwa-sidebar");
   await expect(sidebar.getByText(/Version 0\.1\.0/)).toBeVisible();

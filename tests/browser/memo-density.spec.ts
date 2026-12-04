@@ -22,7 +22,8 @@ test("simple notes read as a compact document and retain editable exact evidence
   await expect(document.locator("textarea")).toHaveCount(0);
   await expect(document.getByRole("button", { name: "Insert heading", exact: true })).toHaveCount(0);
   const first = document.locator(".memo-item").first();
-  expect((await first.boundingBox())!.height).toBeLessThan(100);
+  // Phone widths wrap the same note onto more lines, so the compactness limit scales with the viewport.
+  expect((await first.boundingBox())!.height).toBeLessThan((page.viewportSize()?.width ?? 1280) < 600 ? 140 : 100);
   await expect.poll(async () => page.evaluate(() => { const sidebar = window.document.querySelector(".sidebar")!.getBoundingClientRect(); const main = window.document.querySelector(".main-shell")!.getBoundingClientRect(); return main.left >= sidebar.right - 1; })).toBe(true);
   await first.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);

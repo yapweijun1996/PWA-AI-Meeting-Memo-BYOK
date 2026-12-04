@@ -46,6 +46,7 @@ async function storedSnapshot(page: Page) {
 }
 
 test("settings storage monitor lists meetings with their size and changes nothing", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1280) < 900, "The persistent sidebar is a drawer on phones; covered in tests/mobile.");
   const meeting = await seedMeeting(page, "Storage monitor fixture");
   await page.goto("./#/settings");
   await page.getByRole("tab", { name: "Storage", exact: true }).click();
@@ -77,6 +78,7 @@ test("settings storage monitor lists meetings with their size and changes nothin
 });
 
 test("settings storage monitor follows the display language", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1280) < 900, "The persistent sidebar is a drawer on phones; covered in tests/mobile.");
   await seedMeeting(page, "存储监控示例");
   await page.goto("./#/settings");
   await page.getByRole("tab", { name: "Appearance" }).click();

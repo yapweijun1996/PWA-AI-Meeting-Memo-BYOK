@@ -12,7 +12,7 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 | Vitest | 805/805 passed (87 files) |
 | `npm run build` + PWA build | passed (largest chunk 956 kB, above the 500 kB warning) |
 | Playwright Chromium desktop (450 cases, 3 workers) | 431 passed, 19 failed on first run; 18 were stale tests (fixed below), 1 still fails |
-| Playwright Chromium mobile, Pixel 7 profile (desktop suite at phone width) | 94 failed first, 82 on a calmer re-run; classified in BUG-072. A dedicated phone suite (12 cases, Pixel 7 and iPhone SE size) now passes |
+| Playwright Chromium mobile, Pixel 7 profile (desktop suite at phone width) | 94 failed first, 82 on a calmer re-run; classified in BUG-072. A dedicated phone suite (16 cases, Pixel 7 and iPhone SE size) now passes |
 | Playwright WebKit | **not run**: the cloud environment cannot download WebKit and only Chromium 1243 (Playwright 1.64.1 wants 1248, worked around with a symlinked browser path) is present |
 | Pages workflow | run for `5e8e0c0` completed with success (verify and publish); the earlier push `a537145` was cancelled by the newer one, as the workflow intends. `a537145` had one lint error (unused variable) that `5e8e0c0` fixed |
 
@@ -52,10 +52,23 @@ Evidence labels: **confirmed** (reproduced by running code in this audit), **sou
 - **Severity** UX / recovery. **Status** source-reading ([memo-pipeline.ts](src/jobs/memo-pipeline.ts)). The `catch` block calls `persist` before rethrowing. If that save fails (quota, concurrent write) its error replaces the provider error and the job may stay `in_flight`. Reload recovery exists and is tested, but the message the user sees will be wrong.
 - **Fix direction** wrap the recovery save, keep the original error and attach the save failure as a secondary note.
 
-### BUG-072 — Mobile viewport run: classified (82 failures on re-run, not 94)
-- **Severity** mostly test-only. **Status** classified 2026-12-03. Re-running the failing files on a Pixel 7 profile with 2 workers and a 90 s timeout gave 141 passed / 82 failed.
-- **~70 are desktop-only selectors timing out.** At phone width the persistent sidebar is a drawer, so tests that click "New meeting" or a sidebar link wait forever; the page itself is correct (it shows "Create your first meeting" and an "Open navigation" button). These are not product bugs. A separate phone suite now covers the mobile shell (see task AUD05 and `tests/mobile`).
-- **~12 need a look and stay open:** `memo-density.spec.ts` (note block measures 110.8 px against a desktop limit of 100 px), `evidence-review-race.spec.ts` and `memo-reading.spec.ts` (transient "Saving…" / "Saved locally" text never visible, probably too brief to observe on a phone), `settings-appearance.spec.ts:158` (sidebar version text hidden behind the drawer), and five `speaker-review.spec.ts` layout cases (offsets 357/375 px and a 9.5 px drift at phone width, lines 2310, 2490, 2985, 3027, 1717). They may be desktop-sized expectations rather than defects; decide case by case.
+### BUG-072 — Mobile viewport run: all 12 leftover cases resolved or split out (2026-12-04)
+- **Status** closed. Of the ~12 cases left after the first classification: **4 were one real defect, 4 were desktop-only assumptions, 1 was a density limit, 5 are real candidates now tracked separately.**
+- **Real defect, fixed:** at 520 px and below the autosave state ("Saving…", "Unsaved changes", "Saved locally") was `display: none`, so a phone user never saw whether edits were safe. It now shows on its own row under the tabs (`style.css`). This made `evidence-review-race.spec.ts:97` and `:163` and `memo-reading.spec.ts:6` pass on a phone; a new `tests/mobile` case guards it.
+- **Desktop-only assumptions, now skipped on phones with a reason and covered in `tests/mobile`:** `settings-appearance.spec.ts:158` (sidebar version/update button, now a drawer), `storage-monitor.spec.ts:48` and `:79` (`.sidebar-recent`). A new mobile case checks the drawer shows the version, "Check for updates" and recent meetings.
+- **Density limit:** `memo-density.spec.ts:7` expected a note under 100 px; a phone wraps the same text onto more lines, so the limit is 140 px below 600 px width.
+
+### BUG-073 — Playback layout shifts by about 9.6 px when the caption changes on a phone viewport
+- **Severity** UX. **Status** confirmed (Pixel 7 emulation, `speaker-review.spec.ts:2310`). During playback `.playback-current-content` shrinks from 79.6 px to 70 px, moving the stage, transcript panel and roster up by 9.6 px at 1.5 s and 1.7 s. The test asserts nothing around the captions moves. **Fix direction** reserve a minimum height for the current caption block.
+
+### BUG-074 — Page scroll is not restored after leaving fullscreen playback on a phone viewport
+- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:2985` and `:3027`). After exiting immersive playback the page ends at scrollY 357 and 375 instead of the 0 it had before. Focus restoration already uses `preventScroll`, so the cause is elsewhere (body scroll lock release or layout change). Needs a trace.
+
+### BUG-075 — Persistent audio player is 9.5 px off the workspace panel edge at a Pixel 7 width
+- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:2490`). The test passes at desktop and at its own phone widths; under device emulation the player's left edge differs from the panel's by 9.5 px.
+
+### BUG-076 — Immersive follow does not keep the active caption's whole top row visible on a phone viewport
+- **Severity** UX. **Status** confirmed (`speaker-review.spec.ts:1717`, predicate never true). Related to BUG-001; needs a trace of the scroll geometry.
 
 ## Fixed in this audit
 
