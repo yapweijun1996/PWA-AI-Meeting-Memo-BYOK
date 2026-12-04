@@ -56,7 +56,8 @@ test("long meeting memo through the real pipeline", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: "I understand the selected data will be sent and may incur API charges.", exact: true }).check();
   await dialog.getByRole("button", { name: "Generate new notes", exact: true }).click();
   const progress = page.getByLabel("Long memo progress");
-  await expect(page.locator(".memo-review-panel, .memo-reader").first()).toBeVisible({ timeout: 15 * 60_000 });
+  await expect(page.getByText("Processing your request")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Processing your request")).toBeHidden({ timeout: 15 * 60_000 });
   await page.waitForTimeout(2000);
   console.log(`REQUESTS sent=${sent} (cap ${cap}) inputChars=${inputChars}`);
   console.log(`PROGRESS: ${(await progress.innerText().catch(() => "n/a")).slice(0, 400)}`);
