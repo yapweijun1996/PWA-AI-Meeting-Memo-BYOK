@@ -15,6 +15,7 @@ import {
   type Segment,
 } from "../domain/model";
 import { getMemoOutputLanguage, getSelection, type Selection } from "./credentials";
+import { gatewayUrl, pomeloBearer } from "../pomelo/session";
 import {
   buildMemoInput,
   MEMO_INPUT_MAX_CHARS,
@@ -129,11 +130,11 @@ async function post(
       response.status === 400
         ? "The provider rejected the request. Check the model and input; the exact reason was not available."
         : response.status === 401
-          ? "The provider rejected authentication. Check the key for this provider."
+          ? "Pomelo did not accept your sign-in. Sign in with Pomelo again in Settings."
           : response.status === 403
             ? "The provider denied access. Check account and model permissions."
             : response.status === 429
-              ? "The provider returned a rate or quota limit. Check your account."
+              ? "Your company's Pomelo AI credit or rate limit was reached. Top up AI credit in Pomelo, then try again."
               : "Check the provider account and request settings.";
     throw new ProviderError(
       `Provider returned HTTP ${response.status}. ${uncertain ? "The outcome may be billable; review your account before retrying." : `${hint || fallback} No automatic retry was made.`}`,
@@ -333,11 +334,8 @@ export async function transcribe(
       JSON.stringify({ options: { elevenlabs: { diarize: true } } }),
     );
   }
-  const url =
-    selection.provider === "openai"
-      ? "https://api.openai.com/v1/audio/transcriptions"
-      : "https://openrouter.ai/api/v1/audio/transcriptions";
-  const value = await post(url, `Bearer ${key.trim()}`, form, {}, signal);
+  const url = gatewayUrl("/audio/transcriptions");
+  const value = await post(url, pomeloBearer(key), form, {}, signal);
   onAccounting?.(accounting(value, selection.provider));
   return normalizeSpeech(value);
 }
@@ -608,10 +606,8 @@ export async function generateMemo(
     ? " Each compact source group's text is an ordered array of original transcript fragments. Fragment boundaries do not specify whitespace or punctuation; do not invent them or infer an exact value from an ambiguous sequence. Numeric entries in a group's speakers are zero-based indices into the input speakers array; use the speaker's actual id for owner_speaker_id. Each item may cite at most five compact source groups; split claims into separate items when more than five groups are needed. When a claim crosses group boundaries, cite every relevant adjacent group and do not skip an evidence group between cited groups."
     : "";
   const value = await post(
-    selection.provider === "openai"
-      ? "https://api.openai.com/v1/responses"
-      : "https://openrouter.ai/api/v1/responses",
-    `Bearer ${key.trim()}`,
+    gatewayUrl("/responses"),
+    pomeloBearer(key),
     JSON.stringify({
       model: selection.model,
       ...(selection.provider === "openrouter"

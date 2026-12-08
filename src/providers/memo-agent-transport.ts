@@ -9,6 +9,7 @@ import {
   formatAgentRequestBytes,
   type AgentRoute,
 } from "../domain/memo-agent-route";
+import { POMELO_GATEWAY } from "../pomelo/config";
 import {
   MEMO_AGENT_TOOLS,
 } from "../domain/memo-agent-contract";
@@ -22,10 +23,8 @@ export function agentModel(
     name: profile.model,
     api: profile.api,
     provider: profile.provider,
-    baseUrl:
-      profile.provider === "openai"
-        ? "https://api.openai.com/v1"
-        : "https://openrouter.ai/api/v1",
+    // Both model families go through the Pomelo AI Gateway and are billed to Pomelo AI credit.
+    baseUrl: POMELO_GATEWAY,
     reasoning: true,
     input: ["text"],
     // Declared metadata retained from the original route; not a measured context envelope.

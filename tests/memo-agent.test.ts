@@ -1061,7 +1061,7 @@ test("OpenRouter Pi saves exact route, tool evidence, actual usage and backup wi
   plan.route = { ...plan.route!, reasoning: "medium" };
   let calls = 0;
   const request = vi.fn(async (url, init) => {
-    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(url).toBe("https://gateway.pomelostem.com/v1/chat/completions");
     const persisted = (await getMeeting(meeting.id))!;
     expect(persisted.memoAgents![0].route).toEqual(plan.route);
     expect(persisted.jobs.at(-1)).toMatchObject({ state: "in_flight", provider: "openrouter", model: routerSelection.model });

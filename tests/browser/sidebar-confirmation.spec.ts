@@ -239,7 +239,7 @@ test("sidebar blockers and registration failures stay local and confirmation rec
     await expect(controls.getByRole("status")).toBeEmpty();
     await expect(opener).toBeFocused();
   }
-  await page.getByRole("tab", { name: "API & models", exact: true }).click();
+  await page.getByRole("tab", { name: "AI & models", exact: true }).click();
   await expect(model).toHaveValue("synthetic-unsaved-model");
   await opener.click();
   await expect(controls.getByRole("status")).toHaveText("Save your settings before updating.");

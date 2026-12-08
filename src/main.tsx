@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { initializeSettings } from "./providers/credentials";
+import { initializePomeloSession } from "./pomelo/session";
 import { initializeAppearance } from "./appearance";
 import "./style.css";
 import "./theme.css";
@@ -37,7 +38,7 @@ root.render(
     <p>Loading settings saved on this device.</p>
   </main>,
 );
-void initializeSettings().then(() =>
+void Promise.all([initializePomeloSession(), initializeSettings()]).then(() =>
   root.render(
     <React.StrictMode>
       <ErrorBoundary>

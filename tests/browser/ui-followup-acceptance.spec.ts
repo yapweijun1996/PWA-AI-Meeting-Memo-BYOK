@@ -44,7 +44,7 @@ for (const language of ["en", "zh-CN"] as const)
     const chinese = language === "zh-CN";
     const names = chinese
       ? ["外观", "API 与模型", "存储", "关于"]
-      : ["Appearance", "API & models", "Storage", "About"];
+      : ["Appearance", "AI & models", "Storage", "About"];
     for (const viewport of [
       { width: 1440, height: 900 },
       { width: 768, height: 1024 },

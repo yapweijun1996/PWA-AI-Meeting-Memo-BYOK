@@ -11,8 +11,8 @@ test("probes a free key endpoint, never the paid endpoint, and never sends a bod
   await expect(probeAgentRoute(openai, key, request as typeof fetch)).resolves.toEqual({ kind: "ok" });
   await expect(probeAgentRoute(openrouter, key, request as typeof fetch)).resolves.toEqual({ kind: "ok" });
   expect(request.mock.calls.map(call => String(call[0]))).toEqual([
-    "https://api.openai.com/v1/models",
-    "https://openrouter.ai/api/v1/key",
+    "https://gateway.pomelostem.com/v1/models",
+    "https://gateway.pomelostem.com/v1/models",
   ]);
   for (const [, init] of request.mock.calls) {
     expect(init?.method).toBe("GET");

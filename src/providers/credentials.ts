@@ -1,4 +1,5 @@
 import { resolveMemoLanguage, type MemoLanguagePreference } from "../domain/memo-language";
+import { getPomeloToken } from "../pomelo/session";
 import {
   readSettings,
   writeSettings,
@@ -31,6 +32,11 @@ export async function initializeSettings() {
     const saved = await readSettings();
     if (saved && saved.revision >= settings.revision) settings = saved;
     storageError = "";
+    // Remove provider keys saved by earlier BYOK versions; this app no longer sends them anywhere.
+    if (settings.keys.openai || settings.keys.openrouter) {
+      try { settings = await writeSettings({ ...settings, keys: { openai: "", openrouter: "" } }, settings.revision); }
+      catch { settings = { ...settings, keys: { openai: "", openrouter: "" } }; }
+    }
   } catch {
     storageError = unavailable;
   }
@@ -52,7 +58,11 @@ export const defaultModel = (provider: Provider, stage: Stage) =>
 export const getSelection = (stage: Stage): Selection => ({
   ...settings[stage],
 });
-export const getKey = (provider: Provider) => settings.keys[provider];
+/**
+ * Pomelo AI credit replaces bring-your-own keys (owner decision 2026-12-08). Every provider family is reached
+ * through the Pomelo AI Gateway with the signed-in Pomelo access token; "" means signed out.
+ */
+export const getKey = (_provider: Provider) => getPomeloToken();
 export const getSpeechRate = () => settings.speechRate;
 const languageOverrideKey = "meeting-memo:ui-language-override";
 export const getUiLanguage = (): "en" | "zh-CN" | "ms" => {

@@ -1511,7 +1511,7 @@ export function MeetingWorkspace({
               <p>{t("Change the filters to see other transcript fragments.", "更改筛选条件以查看其他转录片段。")}</p>
             </Empty> : <Empty title={t("The conversation belongs here", "会议对话将显示在这里")}>
               <p>
-                {t("Transcribe a recording with your own key, or add an existing transcript. Original results and your edits are kept separately.", "使用自己的密钥转录录音，或添加已有转录。原始结果和您的修改会分别保存。")}
+                {t("Transcribe a recording with your Pomelo AI credit, or add an existing transcript. Original results and your edits are kept separately.", "使用 Pomelo AI 积分转录录音，或添加已有转录。原始结果和您的修改会分别保存。")}
               </p>
               <Button
                 className="button secondary"
@@ -1919,11 +1919,11 @@ export function MeetingWorkspace({
           ) : (
             <Empty title={t("Your next steps, with context", "有据可查的下一步")}>
               <p>
-                {t("Review the transcript, then generate a draft with your selected key. Decisions and actions link back to what was actually said.", "审阅转录后，使用所选密钥生成草稿。决定和行动会链接到实际发言。")}
+                {t("Review the transcript, then generate a draft with your Pomelo AI credit. Decisions and actions link back to what was actually said.", "审阅转录后，使用 Pomelo AI 积分生成草稿。决定和行动会链接到实际发言。")}
               </p>
               {!getKey(getSelection("memo").provider) && (
                 <a href="#/settings" className="text-button">
-                  {t("Connect your API key", "连接 API 密钥")}
+                  {t("Sign in with Pomelo", "使用 Pomelo 登录")}
                   <Icon glyph={ArrowLeft} size="compact" />
                 </a>
               )}
@@ -2218,9 +2218,7 @@ export function MeetingWorkspace({
             <dl className="confirmation-list">
               <dt>{t("Destination", "接收方")}</dt>
               <dd>
-                {speechSelection.provider === "openai"
-                  ? "OpenAI · api.openai.com"
-                  : t("OpenRouter · openrouter.ai (routes to a model provider)", "OpenRouter · openrouter.ai（转发给模型服务商）")}
+                {t("Pomelo AI Gateway · gateway.pomelostem.com (routes to the model provider, billed to Pomelo AI credit)", "Pomelo AI Gateway · gateway.pomelostem.com（转发给模型服务商，从 Pomelo AI 积分扣费）")}
               </dd>
               <dt>{t("Data sent", "发送的数据")}</dt>
               <dd>
@@ -2263,7 +2261,7 @@ export function MeetingWorkspace({
             {m.audio?.chunked && chunkManifest && (
               <>
                 <div className="notice sand">
-                  {t(`These ${chunkManifest.chunks.length - (chunkProgress?.done ?? 0)} requests are sent one after another with your key. If any request fails or its result is unknown, the run stops and nothing is retried automatically. Each completed part is saved before the next is sent.`, `这 ${chunkManifest.chunks.length - (chunkProgress?.done ?? 0)} 次请求将使用您的密钥依次发送。任何请求失败或结果未知时，流程都会停止，且不会自动重试。每个已完成部分都会在发送下一部分前保存。`)}
+                  {t(`These ${chunkManifest.chunks.length - (chunkProgress?.done ?? 0)} requests are sent one after another through Pomelo and billed to your Pomelo AI credit. If any request fails or its result is unknown, the run stops and nothing is retried automatically. Each completed part is saved before the next is sent.`, `这 ${chunkManifest.chunks.length - (chunkProgress?.done ?? 0)} 次请求将经由 Pomelo 依次发送，从 Pomelo AI 积分扣费。任何请求失败或结果未知时，流程都会停止，且不会自动重试。每个已完成部分都会在发送下一部分前保存。`)}
                 </div>
                 {chunkProgress?.blockedIndex !== null && chunkProgress?.blockedIndex !== undefined && (
                   <div className="notice sand">
@@ -2340,7 +2338,7 @@ export function MeetingWorkspace({
                 className="text-button"
                 onClick={() => setConfirmStage(undefined)}
               >
-                {t("Add your key in Settings first", "请先在设置中添加密钥")}
+                {t("Sign in with Pomelo in Settings first", "请先在设置中使用 Pomelo 登录")}
               </a>
             )}
           </div>

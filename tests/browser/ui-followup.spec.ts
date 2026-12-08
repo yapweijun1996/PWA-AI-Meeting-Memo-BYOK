@@ -211,7 +211,7 @@ test("settings separates storage and about while preserving API drafts", async (
   await expect(
     page.getByRole("heading", { name: "About this workspace", exact: true }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "API & models", exact: true }).click();
+  await page.getByRole("tab", { name: "AI & models", exact: true }).click();
   await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue(
     "synthetic-unsaved-layout-key",
   );

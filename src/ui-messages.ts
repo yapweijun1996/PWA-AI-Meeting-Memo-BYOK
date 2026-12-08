@@ -170,6 +170,12 @@ const messages: Record<string, string> = {
   "Add at least one transcript line.": "请至少添加一行转录。",
   "Save your settings before updating.": "更新前请先保存设置。",
   "The meeting was removed while processing.": "处理期间会议已被删除。",
+  "Sign in with Pomelo in Settings before chatting.": "请先在设置中使用 Pomelo 登录再聊天。",
+  "Sign in with Pomelo in Settings before Pi review.": "请先在设置中使用 Pomelo 登录再进行 Pi 复核。",
+  "Pomelo did not accept your sign-in. Sign in with Pomelo again in Settings.": "Pomelo 未接受您的登录，请在设置中重新使用 Pomelo 登录。",
+  "Your company's Pomelo AI credit or rate limit was reached. Top up AI credit in Pomelo, then try again.": "公司的 Pomelo AI 积分已用完或达到频率上限。请在 Pomelo 充值 AI 积分后再试。",
+  "Pomelo sign-in was cancelled or this app is not enabled for your company.": "Pomelo 登录已取消，或您的公司尚未启用此应用。",
+  "Pomelo sign-in could not be verified. Sign in again.": "无法验证 Pomelo 登录，请重新登录。",
 };
 
 export function translateMessage(message: string, language: string): string {

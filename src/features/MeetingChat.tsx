@@ -111,7 +111,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
     </Button>
     {open && <div className="meeting-chat-body">
       {!supported && <p className="notice danger" role="alert">{t("Choose a Pi-supported memo model in Settings to chat.", "请先在设置中选择支持 Pi 的纪要模型。")}</p>}
-      {supported && !hasKey && <p className="notice danger" role="alert">{t("Add the provider key in Settings to chat.", "请先在设置中添加服务商密钥。")}</p>}
+      {supported && !hasKey && <p className="notice danger" role="alert">{t("Sign in with Pomelo in Settings to chat.", "请先在设置中使用 Pomelo 登录。")}</p>}
       <div className="meeting-chat-log" ref={log} role="log" aria-live="polite" aria-busy={busy}>
         {!entries.length && <div className="meeting-chat-empty">
           <p>{t("Ask about the meeting, or tell Pi how the memo should look. Answers cite transcript passages you can open.", "可以询问会议内容，也可以告诉 Pi 纪要应该怎么写。回答会附上可点开的转录引用。")}</p>
@@ -120,7 +120,7 @@ export function MeetingChat({ meeting, onMeetingUpdate, onOpenPassage }: Meeting
         {entries.map(entry => <AgentFeedEntry key={entry.id} entry={entry} segments={segments} onOpen={onOpenPassage} />)}
       </div>
       <label className="meeting-chat-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-        {t(`Transcript passages Pi reads are sent to ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"} with your key. Charges may apply; chat is not saved.`, `Pi 读取的转录段落会用你的密钥发送给 ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"}，可能产生费用；聊天记录不会保存。`)}</label>
+        {t(`Transcript passages Pi reads are sent through Pomelo to ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"} and billed to your Pomelo AI credit; chat is not saved.`, `Pi 读取的转录段落会经由 Pomelo 发送给 ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"}，可能产生费用；聊天记录不会保存。`)}</label>
       <label className="meeting-chat-consent"><input type="checkbox" checked={cheap} onChange={event => setCheap(event.target.checked)} />
         {t("Keep long chats under the provider's higher-price input tier (older turns are summarized sooner).", "让长对话保持在服务商涨价输入档之内（更早的对话会更早被压缩成摘要）。")}</label>
       <form className="meeting-chat-form" onSubmit={event => { event.preventDefault(); if (canSend) void send(draft); }}>

@@ -58,7 +58,7 @@ test("font persists across reload and tabs without losing API drafts", async ({ 
   await font.selectOption("georgia");
   await expect(page.locator("html")).toHaveAttribute("data-font", "georgia");
   await expect(page.getByRole("status").filter({ hasText: "Font saved" })).toBeVisible();
-  await page.getByRole("tab", { name: "API & models" }).click();
+  await page.getByRole("tab", { name: "AI & models" }).click();
   await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue("test-key-not-real");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
@@ -77,7 +77,7 @@ test("font persists across reload and tabs without losing API drafts", async ({ 
 test("appearance supports keyboard, narrow screens and storage failure", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(settings);
-  const api = page.getByRole("tab", { name: "API & models" });
+  const api = page.getByRole("tab", { name: "AI & models" });
   await api.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "Appearance" })).toBeFocused();
@@ -190,7 +190,7 @@ test("topbar language refreshes settings while preserving unsaved drafts", async
   await changeTopbarLanguage(page, "ms");
   await expect(page.locator("html")).toHaveAttribute("lang", "ms");
   await expect(page.getByLabel("Display language / 显示语言")).toHaveValue("en");
-  await page.getByRole("tab", { name: "API & models" }).click();
+  await page.getByRole("tab", { name: "AI & models" }).click();
   await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue("test-key-not-real");
 });
 

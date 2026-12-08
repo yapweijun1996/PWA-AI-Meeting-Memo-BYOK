@@ -1,4 +1,5 @@
 import type { Provider } from "./credentials";
+import { gatewayUrl } from "../pomelo/config";
 
 export type KeyCheckResult =
   | { kind: "valid" }
@@ -6,10 +7,10 @@ export type KeyCheckResult =
   | { kind: "http"; status: number }
   | { kind: "blocked" };
 
-/** Free, authenticated GET endpoints. OpenRouter's model list is public, so use its key-info endpoint. */
+/** Free, authenticated GET endpoint on the Pomelo AI Gateway; both model families share it. */
 const CHECK_URL: Record<Provider, string> = {
-  openai: "https://api.openai.com/v1/models",
-  openrouter: "https://openrouter.ai/api/v1/key",
+  openai: gatewayUrl("/models"),
+  openrouter: gatewayUrl("/models"),
 };
 
 /**

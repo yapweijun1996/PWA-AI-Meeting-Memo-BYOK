@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ProviderError } from "./api";
 import type { Selection } from "./credentials";
+import { gatewayUrl, pomeloBearer } from "../pomelo/session";
 import type { Job } from "../domain/model";
 
 export type ContextualAction = "simplify" | "rewrite" | "shorten";
@@ -35,9 +36,9 @@ export async function requestContextualRewrite(
   if (!actionInstruction) throw new ProviderError("Choose a supported edit action.", false);
   let response: Response;
   try {
-    response = await fetch(selection.provider === "openai" ? "https://api.openai.com/v1/responses" : "https://openrouter.ai/api/v1/responses", {
+    response = await fetch(gatewayUrl("/responses"), {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.trim()}` },
+      headers: { "Content-Type": "application/json", Authorization: pomeloBearer(key) },
       body: JSON.stringify({
         model: selection.model,
         ...(selection.provider === "openrouter" ? { provider: { allow_fallbacks: false, require_parameters: true } } : {}),

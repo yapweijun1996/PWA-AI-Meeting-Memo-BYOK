@@ -101,7 +101,7 @@ export function MemoGenerationConfirmation({
       <section className="memo-confirm-section" aria-labelledby="memo-settings-title">
         <h3 id="memo-settings-title"><Icon glyph={Settings2} size="control" />{t("Generation settings", "生成设置")}</h3>
         <dl className="memo-confirm-settings">
-          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{selection.provider === "openai" ? "OpenAI · api.openai.com" : "OpenRouter · openrouter.ai"}</dd></div>
+          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{t("Pomelo AI Gateway · billed to Pomelo AI credit", "Pomelo AI Gateway · 从 Pomelo AI 积分扣费")}</dd></div>
           <div><dt>{t("AI model", "AI 模型")}</dt><dd>{selection.model}</dd></div>
           <div><dt>{t("Memo type","纪要类型")}</dt><dd>{template ? t(...blueprints[template].name) : t("Meeting notes", "会议笔记")}</dd></div>
           <div><dt>{t("Output language", "输出语言")}</dt><dd>{memoLanguageLabel(confirmation.outputLanguage ?? "meeting", language)}</dd></div>
@@ -178,7 +178,7 @@ export function MemoGenerationConfirmation({
       {requestBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(AGENT_REQUEST_LIMIT_MESSAGE, language)}</p>}
       {localRecovery && <p className="memo-confirm-hint">{t("A final response is saved. Recovering validates it locally; no additional provider request is allowed.", "最终回应已保存。恢复时仅在本地校验，不会再发送服务商请求。")}</p>}
       {planBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(planError!, language)}</p>}
-      {missingKey && !localRecovery && <p className="memo-confirm-blocker"><a href="#/settings" className="text-button" onClick={onClose}>{t("Add your key in Settings first", "请先在设置中添加密钥")}</a></p>}
+      {missingKey && !localRecovery && <p className="memo-confirm-blocker"><a href="#/settings" className="text-button" onClick={onClose}>{t("Sign in with Pomelo in Settings first", "请先在设置中使用 Pomelo 登录")}</a></p>}
       {!localRecovery && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={costAcknowledged} onChange={event => onCostAcknowledged(event.target.checked)} /><span>{t("I understand the selected data will be sent and may incur API charges.", "我了解所选数据将被发送，并可能产生 API 费用。")}</span></label>}
       <div className="modal-actions">
         <Button type="button" className="button secondary" onClick={onClose}>{t("Cancel", "取消")}</Button>

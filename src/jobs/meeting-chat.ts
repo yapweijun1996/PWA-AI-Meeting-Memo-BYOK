@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
+import { getPomeloToken } from "../pomelo/session";
 import { clientDraft, MEMO_TEMPLATES, memoSpeakerLabel, templateInstruction, type MemoTemplate } from "../domain/memo-templates";
 import { id, MemoItemSchema, MAX_JOBS, MAX_CHAT_USAGE_RECORDS, ref, type Meeting, type MemoItem } from "../domain/model";
 import { memoLanguageInstruction, type MemoOutputLanguage } from "../domain/memo-language";
@@ -79,7 +80,7 @@ export async function recordChatUsage(meetingId: string, usage: ChatUsage, provi
 
 export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[]> {
   const key = run.key.trim();
-  if (!key.startsWith("sk-")) throw new Error("Add the selected provider API key in Settings before chatting. Sign-in tokens are not supported.");
+  if (!key) throw new Error("Sign in with Pomelo in Settings before chatting.");
   if (!run.question.trim()) throw new Error("Type a question or instruction first.");
   const route: AgentRoute = { ...newAgentRoute(run.selection), reasoning: "medium" };
   const profile = AGENT_ROUTE_PROFILES[route.profile];
@@ -206,7 +207,7 @@ export async function runMeetingChat(run: MeetingChatRun): Promise<AgentMessage[
       // The live Pi event stream is returned directly so reasoning and text reach the UI as they arrive.
       return (stream as (m: typeof model, c: typeof context, o: object) => ReturnType<typeof stream>)(model, context, {
         ...options,
-        apiKey: key,
+        apiKey: getPomeloToken() || key,
         sessionId: `chat:${frozen.id}`,
         maxRetries: 0,
         reasoningEffort: route.reasoning,
