@@ -22,9 +22,9 @@ const types = {
 const baseHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+  "Permissions-Policy": 'microphone=(self "https://os.pomelostem.com"), camera=(), geolocation=()',
   "Strict-Transport-Security": "max-age=31536000",
-  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "frame-ancestors 'self' https://os.pomelostem.com",
 };
 
 /** Hashed build assets never change; the shell, service worker and manifest must revalidate. */
