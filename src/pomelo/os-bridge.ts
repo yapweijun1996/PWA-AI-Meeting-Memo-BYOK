@@ -23,7 +23,7 @@ export async function createOsBridge({ appId, window: w = globalThis.window, tim
   if (!isPomeloOsEmbedded(w)) return null;
   let origin: string;
   try { origin = new URL(w.document.referrer).origin; } catch { return null; }
-  if (origin !== OS_ORIGIN && !/^http:\/\/localhost:419[0-9]$/.test(origin)) return null;
+  if (origin !== OS_ORIGIN && !(import.meta.env.DEV && /^http:\/\/localhost:419[0-9]$/.test(origin))) return null;
 
   const welcomePort = await new Promise<MessagePort | null>((resolve) => {
     const finish = (value: MessagePort | null) => {
