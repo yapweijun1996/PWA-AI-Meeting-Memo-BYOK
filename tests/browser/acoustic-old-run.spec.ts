@@ -829,7 +829,9 @@ for (const language of ["en", "zh-CN"] as const) {
       } else {
         const continuity = dialog.getByRole("checkbox");
         await expect(continuity).toHaveCount(1);
-        await expect(continuity).not.toBeChecked();
+        // Automatic speaker grouping is on by default (owner decision 2026-12-09).
+        await expect(continuity).toBeChecked();
+        await continuity.uncheck();
         await continuity.check();
         await expect(continuity).toBeChecked();
         await expect(dialog.getByRole("button", { name: label("Confirm and send 2 requests", "确认并发送 2 次请求"), exact: true })).toBeDisabled();
