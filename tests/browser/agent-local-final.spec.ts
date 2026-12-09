@@ -19,7 +19,7 @@ for (const provider of ["openai", "openrouter"] as const) for (const invalid of 
   await expect(dialog).toContainText("100 of 100 requests recorded; 0 remaining");
   await expect(dialog).toContainText("Nothing is sent to a provider.");
   await expect(dialog.getByRole("checkbox", { name: /I understand|I reviewed/ })).toHaveCount(0);
-  await expect(dialog.getByText("Sign in with Pomelo in Settings first")).toHaveCount(0);
+  await expect(dialog.getByText("Sign in or sign up with Pomelo")).toHaveCount(0);
   if (provider === "openrouter" && !invalid) {
     await dialog.getByRole("checkbox", { name: "Use selective transcript review (Pi, optional)", exact: true }).uncheck();
     await expect(dialog).toContainText("Pomelo AI Gateway · OpenAI models");

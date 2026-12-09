@@ -4776,3 +4776,27 @@ body:has(.audio-player) .toast-layer { bottom: calc(150px + env(safe-area-inset-
   gap: 8px;
   align-items: center;
 }
+/* Topbar AI credit balance and sign-in / sign-up entry (always visible). */
+.topbar-credit { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 5px 12px; border: 1px solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface-panel); color: var(--text-body); font-size: var(--text-xs); white-space: nowrap; text-decoration: none; flex-shrink: 0; }
+.topbar-credit:hover { background: var(--surface-subtle); }
+.topbar-credit strong { font-weight: 650; font-variant-numeric: tabular-nums; }
+.topbar-credit-label { color: var(--text-muted); }
+.topbar-signin { min-height: 38px; padding: 6px 12px; flex-shrink: 0; }
+.topbar-signin-gift { padding: 1px 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--action-primary-text) 18%, transparent); font-weight: 600; }
+@media (max-width: 760px) {
+  /* Phone: keep one topbar row; full wording stays in the tooltip and accessible name. */
+  .topbar-credit-label, .topbar-signin-gift, .topbar-signin-up { display: none; }
+  .topbar-credit, .topbar-signin { min-height: 44px; padding-inline: 8px; gap: 4px; }
+  .topbar-signin > svg, .topbar-credit > svg { display: none; }
+}
+@media (max-width: 360px) {
+  .topbar-signin-text { display: none; }
+  .topbar-signin > svg { display: inline; }
+  .topbar-signin { min-width: 44px; }
+}
+.pomelo-signin-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.transcribe-lede { margin: 0 0 14px; color: var(--text-body); }
+.transcribe-details { margin-top: 12px; color: var(--text-muted); font-size: var(--text-xs); }
+.transcribe-details > summary { cursor: pointer; color: var(--color-accent-text); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.transcribe-details[open] > summary { margin-bottom: 6px; }
+.pomelo-signin-inline .danger-text { color: var(--status-danger-text); }

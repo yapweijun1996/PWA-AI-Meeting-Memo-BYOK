@@ -264,7 +264,7 @@ test("keeps the library, Settings and meeting breadcrumb visible at 320x568 with
       expect.soft((await breadcrumbTitle(page).boundingBox())!.width, title).toBeGreaterThanOrEqual(mainPhoneTitleWidth);
       await expectHeaderFits(page);
       const controls = page.locator(".topbar").getByRole("button");
-      await expect(controls).toHaveCount(5);
+      await expect(controls).toHaveCount(4);
       for (const control of await controls.all()) {
         await expect(control).toHaveAccessibleName(/\S/);
         const box = (await control.boundingBox())!;

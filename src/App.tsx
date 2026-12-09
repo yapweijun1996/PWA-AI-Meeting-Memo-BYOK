@@ -55,6 +55,7 @@ import { findUnfinishedRecordings, type RecordingSession } from "./audio/recorde
 import { MeetingWorkspace } from "./features/MeetingWorkspace";
 import { AgentResponseRecovery } from "./features/AgentResponseRecovery";
 import { Settings } from "./features/Settings";
+import { TopbarAccount } from "./features/settings/TopbarAccount";
 import { isProcessing } from "./jobs/runner";
 import { hasPendingAgentReceipt, pendingAgentMeetingId, subscribeAgentRecovery } from "./jobs/agent-recovery";
 import {
@@ -532,6 +533,7 @@ export default function App() {
               </Pill>
             )}
           </div>
+          <TopbarAccount t={t} />
           <ThemeToggle language={uiLanguage} />
           <PaletteMenu language={uiLanguage} onTabOnlyChange={showToast} />
           <LanguageMenu language={uiLanguage} label={t("Display language", "显示语言")} saving={languageSaving} onChange={language => {

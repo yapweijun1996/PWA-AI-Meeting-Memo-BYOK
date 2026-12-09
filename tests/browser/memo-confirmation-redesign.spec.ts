@@ -86,7 +86,7 @@ for (const language of ["en", "zh-CN"] as const) {
 test("a missing Pomelo sign-in remains a blocker even after cost acknowledgment", async ({ page }) => {
   await prepare(page, "en", false);
   const dialog = page.getByRole("dialog", { name: "Generate new meeting notes" });
-  await expect(dialog).toContainText("Sign in with Pomelo in Settings first");
+  await expect(dialog).toContainText("Sign in or sign up with Pomelo");
   await dialog.getByRole("checkbox", { name: "I understand the selected data will be sent and may incur API charges.", exact: true }).check();
   await expect(dialog.getByRole("button", { name: "Generate new notes", exact: true })).toBeDisabled();
 });
@@ -150,7 +150,7 @@ test("an open confirmation follows credential availability changed by another ta
   await expect(generate).toBeEnabled();
   await settings.evaluate(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
   await expect(generate).toBeDisabled();
-  await expect(dialog).toContainText("Sign in with Pomelo in Settings first");
+  await expect(dialog).toContainText("Sign in or sign up with Pomelo");
   expect(providerPosts).toBe(0);
 });
 

@@ -83,7 +83,24 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
   </div>;
 }
 
-/** Inline prompt used where a cloud step needs a Pomelo session. */
+/** Inline sign-in / sign-up used where a cloud step needs a Pomelo session, so nobody is sent to Settings. */
 export function PomeloSignInPrompt({ t, onNavigate }: { t: T; onNavigate?: () => void }) {
-  return <a href="#/settings" className="text-button" onClick={onNavigate}>{t("Sign in with Pomelo in Settings first", "请先在设置中使用 Pomelo 登录")}</a>;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!POMELO_SIGNIN_OPEN) return <a href="#/settings" className="text-button" onClick={onNavigate}>{t("Pomelo sign-in is opening soon", "Pomelo 登录即将开通")}</a>;
+  return <div className="pomelo-signin-inline">
+    <Button type="button" className="button primary compact" pending={busy} disabled={busy} onClick={async () => {
+      setBusy(true);
+      setError("");
+      try {
+        if (await beginPomeloSignIn() === "popup-blocked") {
+          onNavigate?.();
+          location.hash = "#/settings";
+        }
+      } catch (e) { setError(e instanceof Error ? e.message : t("Pomelo sign-in failed.", "Pomelo 登录失败。")); }
+      finally { setBusy(false); }
+    }}><Icon glyph={LogIn} size="control" /> {t("Sign in or sign up with Pomelo", "使用 Pomelo 登录 / 注册")}</Button>
+    <span className="small muted">{t("New accounts get 500 free AI credit points.", "立即注册领取 500 积分。")}</span>
+    {error && <span className="small danger-text" role="alert">{error}</span>}
+  </div>;
 }
