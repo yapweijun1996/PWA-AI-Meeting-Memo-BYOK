@@ -7,6 +7,7 @@ import { translateUi } from "../i18n";
 import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
 import {
+  LIVE_PART_MS,
   MeetingRecorder,
   deleteRecording,
   recorderSupported,
@@ -15,6 +16,8 @@ import {
   type RecordingSession,
 } from "../audio/recorder";
 import { saveRecordingAsMeeting } from "./recording-save";
+import { LivePartTranscriber, type LiveSpeechStatus } from "../jobs/live-part-speech";
+import { getKey, getSelection } from "../providers/credentials";
 import type { Meeting } from "../domain/model";
 
 export function formatDuration(ms: number): string {
@@ -42,6 +45,10 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const [title, setTitle] = useState(() => defaultTitle(language));
   const [includeTab, setIncludeTab] = useState(false);
   const [consent, setConsent] = useState(false);
+  const signedIn = Boolean(getKey(getSelection("speech").provider));
+  const [liveSpeech, setLiveSpeech] = useState(true);
+  const [speechStatus, setSpeechStatus] = useState<LiveSpeechStatus>();
+  const transcriber = useRef<LivePartTranscriber | null>(null);
   const [phase, setPhase] = useState<"setup" | "starting" | "live" | "saving">("setup");
   const [error, setError] = useState("");
   const [status, setStatus] = useState<RecorderStatus>();
@@ -66,11 +73,22 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
     setError("");
     setPhase("starting");
     try {
+      const transcribeWhileRecording = liveSpeech && signedIn;
       recorder.current = await MeetingRecorder.start({
         title,
         includeTab,
         onChange: () => recorder.current && setStatus(recorder.current.status()),
+        ...(transcribeWhileRecording
+          ? {
+              partMs: LIVE_PART_MS,
+              onPartFinished: (part: number) => transcriber.current?.enqueue(part),
+            }
+          : {}),
       });
+      transcriber.current = transcribeWhileRecording
+        ? new LivePartTranscriber(recorder.current.id, getSelection("speech"), () => transcriber.current && setSpeechStatus(transcriber.current.status()))
+        : null;
+      setSpeechStatus(transcriber.current?.status());
       setStatus(recorder.current.status());
       setPhase("live");
     } catch (err) {
@@ -97,7 +115,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
         await deleteRecording(session.id);
         throw new Error(t("Nothing was recorded.", "没有录到任何声音。"));
       }
-      const meeting = await saveRecordingAsMeeting(session, defaultTitle(language));
+      const meeting = await saveRecordingAsMeeting(session, defaultTitle(language), transcriber.current ?? undefined);
       await onSaved(meeting);
     } catch (err) {
       setError(
@@ -105,6 +123,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
           (session?.bytes ? " " + t("The audio is still on this device; reopen Meeting Memo to recover it.", "录音仍保存在本设备上，重新打开 Meeting Memo 即可恢复。") : ""),
       );
       recorder.current = null;
+      transcriber.current = null;
       setPhase("setup");
     }
   }
@@ -165,10 +184,24 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t("Everyone in this meeting knows it is being recorded.", "我已告知所有参会者本会议正在录音。")}</span>
             </label>
+            <label className={`recorder-consent ${signedIn ? "" : "is-disabled"}`}>
+              <input type="checkbox" checked={liveSpeech && signedIn} disabled={!signedIn} onChange={(e) => setLiveSpeech(e.target.checked)} />
+              <span>
+                {t("Transcribe while recording", "边录边转写")}
+                <small className="muted">
+                  {signedIn
+                    ? t(
+                        "Every 5 minutes the finished part is transcribed with your Pomelo AI credit, so the text is almost ready when you stop. Each part is charged once, at the same rate as transcribing afterwards.",
+                        "每 5 分钟把录好的一段送去转写，使用你的 Pomelo AI 积分，停止时文字基本就绪。每段只扣一次，费用和会后转写相同。",
+                      )
+                    : t("Sign in with Pomelo to transcribe while recording.", "登录 Pomelo 后可边录边转写。")}
+                </small>
+              </span>
+            </label>
             <p className="small muted">
               {t(
-                "Audio is saved on this device every second. Nothing is sent to AI until you choose to transcribe. On iPhone and iPad keep Meeting Memo open with the screen on: the system stops web recording when the app is in the background.",
-                "录音每秒保存到本设备；在你选择转写之前不会发送给 AI。iPhone / iPad 上请保持 Meeting Memo 在前台并保持屏幕亮着：App 切到后台时系统会中断网页录音。",
+                "Audio is saved on this device every second. Nothing is sent to AI unless you transcribe. On iPhone and iPad keep Meeting Memo open with the screen on: the system stops web recording when the app is in the background.",
+                "录音每秒保存到本设备；不转写就不会发送给 AI。iPhone / iPad 上请保持 Meeting Memo 在前台并保持屏幕亮着：App 切到后台时系统会中断网页录音。",
               )}
             </p>
             <div className="modal-actions">
@@ -185,7 +218,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
           <>
             <div className="recorder-state" role="status" aria-live="polite">
               <span className={`recorder-dot ${paused ? "is-paused" : ""}`} aria-hidden="true" />
-              <strong>{phase === "saving" ? t("Saving…", "正在保存…") : paused ? t("Paused", "已暂停") : t("Recording", "正在录音")}</strong>
+              <strong>{phase === "saving" ? (speechStatus?.running != null ? t("Finishing transcription of the last full part…", "正在等待上一段转写完成…") : t("Saving…", "正在保存…")) : paused ? t("Paused", "已暂停") : t("Recording", "正在录音")}</strong>
               <span className="muted">· {title}</span>
             </div>
             <div className="recorder-timer">{formatDuration(status?.activeMs ?? 0)}</div>
@@ -213,6 +246,19 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
                   {status?.wakeLock === "on" ? t("On", "已开启") : status?.wakeLock === "unsupported" ? t("Not supported", "不支持") : t("Off", "未开启")}
                 </span>
               </li>
+              {speechStatus && (
+                <li>
+                  <span>{t("Transcribed so far", "已转写")}</span>
+                  <span className={`pill ${speechStatus.problems ? "sand" : speechStatus.done ? "green" : ""}`}>
+                    {speechStatus.running !== null
+                      ? t(`${speechStatus.done} part(s), part ${speechStatus.running + 1} in progress`, `${speechStatus.done} 段，第 ${speechStatus.running + 1} 段进行中`)
+                      : speechStatus.done
+                        ? t(`${speechStatus.done} part(s)`, `${speechStatus.done} 段`)
+                        : t("First part after 5 min", "5 分钟后开始第一段")}
+                    {speechStatus.problems ? t(` · ${speechStatus.problems} to review`, ` · ${speechStatus.problems} 段待处理`) : ""}
+                  </span>
+                </li>
+              )}
               {(status?.marks.length ?? 0) > 0 && (
                 <li>
                   <span>{t("Highlights", "重点标记")}</span>

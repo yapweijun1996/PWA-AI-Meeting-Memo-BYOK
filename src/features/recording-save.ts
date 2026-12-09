@@ -3,6 +3,7 @@ import { saveMeeting, trackMeetingOperation, clearDeletedMeetingWriteFailure } f
 import { inspectAudio } from "../audio/files";
 import { attachLongAudio, checkCapacity, requestPersistence } from "../storage/long-audio-store";
 import { markTranscribeAfterSave } from "./recording-handoff";
+import { adoptPartSpeech, type LivePartTranscriber } from "../jobs/live-part-speech";
 import { encodeLevels, type SourceActivity } from "../domain/source-activity";
 import { assembleRecordingParts, deleteRecording, extensionFor, recordingFileName, type AssembledRecording, type RecordingSession } from "../audio/recorder";
 
@@ -57,7 +58,9 @@ async function attachParts(recording: AssembledRecording, meeting: Meeting): Pro
 }
 
 /** Turns a finished (or recovered) recording into a meeting, then removes the recorder's working copy. */
-export async function saveRecordingAsMeeting(session: RecordingSession, fallbackTitle: string): Promise<Meeting> {
+/** live: the transcriber used while recording; its requests finish before the parts are handed over. */
+export async function saveRecordingAsMeeting(session: RecordingSession, fallbackTitle: string, live?: LivePartTranscriber): Promise<Meeting> {
+  await live?.settled();
   const recording = await assembleRecordingParts(session.id);
   const started = new Date(session.startedAt);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -87,6 +90,8 @@ export async function saveRecordingAsMeeting(session: RecordingSession, fallback
     throw error;
   }
   if (!saved) throw new Error("The recording could not be saved as a meeting.");
+  // Results paid for while recording belong to the new meeting before the recorder copy goes away.
+  saved = await adoptPartSpeech(saved, session.id);
   // The meeting now owns its own copy of the audio; the recorder's chunks are no longer needed.
   await deleteRecording(session.id).catch(() => undefined);
   markTranscribeAfterSave(saved.id);
