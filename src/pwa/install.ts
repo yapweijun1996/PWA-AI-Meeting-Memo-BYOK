@@ -1,3 +1,5 @@
+import { isPomeloOsEmbedded } from "../pomelo/embed";
+
 /**
  * Shared install-prompt state. The browser fires `beforeinstallprompt` once per
  * page load, possibly before any component mounts, so the listener lives at
@@ -67,14 +69,14 @@ export function subscribeInstall(listener: () => void): () => void {
 }
 
 export function getInstallMode(): InstallMode {
-  if (typeof navigator === "undefined") return "none";
+  if (typeof navigator === "undefined" || isPomeloOsEmbedded()) return "none";
   return resolveInstallMode({ env: readEnvironment(), installed, hasPrompt: promptEvent !== undefined });
 }
 
 /** A deferred prompt is single-use, so it is released before the browser dialog opens. */
 export async function requestInstall(): Promise<InstallOutcome> {
   const event = promptEvent;
-  if (!event) return "unavailable";
+  if (!event || isPomeloOsEmbedded()) return "unavailable";
   promptEvent = undefined;
   emit();
   try {

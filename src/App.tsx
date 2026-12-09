@@ -60,6 +60,7 @@ import {
   isSettingsDirty,
 } from "./providers/credentials";
 import { PwaStatus } from "./pwa/status";
+import { isPomeloOsEmbedded } from "./pomelo/embed";
 import { useSidebarCollapsed } from "./features/useSidebarCollapsed";
 import { useUiLanguage } from "./ui-language";
 import { HelpModal } from "./features/HelpModal";
@@ -68,6 +69,7 @@ export const navigate = (route: string) => {
   location.hash = route;
 };
 export default function App() {
+  const embedded = isPomeloOsEmbedded();
   const uiLanguage = useUiLanguage();
   const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const [languageSaving, setLanguageSaving] = useState(false);
@@ -456,7 +458,7 @@ export default function App() {
             <Icon glyph={HardDrive} size="control" className="local-storage-icon" />
             <span className="nav-text">{t("Saved locally on this device", "已保存在此设备 · 本地存储")}</span>
           </div>
-          <div id="pwa-sidebar-slot" />
+          {!embedded && <div id="pwa-sidebar-slot" />}
         </div>
       </aside>
       <div className="main-shell" inert={mobileNav}>
@@ -511,12 +513,12 @@ export default function App() {
             setLanguageSaving(true);
             void saveUiLanguagePreference(language).catch(() => setError(t("Wait for settings to finish saving, or check local storage.", "请等待设置保存完成，或检查本地存储。"))).finally(() => setLanguageSaving(false));
           }} />
-          <span className="privacy-top" data-tooltip={t("Meetings are saved locally. AI requests use your selected provider.", "\u4f1a\u8bae\u4fdd\u5b58\u5728\u672c\u5730\u3002AI \u8bf7\u6c42\u4f7f\u7528\u60a8\u9009\u62e9\u7684\u670d\u52a1\u5546\u3002")}>
+          {!embedded && <span className="privacy-top" data-tooltip={t("Meetings are saved locally. AI requests use your selected provider.", "\u4f1a\u8bae\u4fdd\u5b58\u5728\u672c\u5730\u3002AI \u8bf7\u6c42\u4f7f\u7528\u60a8\u9009\u62e9\u7684\u670d\u52a1\u5546\u3002")}>
             <Icon glyph={ShieldCheck} size="compact" />
             {online
               ? t("Local data · Pomelo", "\u672c\u5730\u6570\u636e · Pomelo")
               : t("Browser reports offline · Local storage", "浏览器显示离线 · 本地存储")}
-          </span>
+          </span>}
         </header>
         <main id="main-content" tabIndex={-1}>
           {error && (
