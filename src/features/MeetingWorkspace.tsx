@@ -1,4 +1,5 @@
 import { memoCoverage, agentCoverage, pipelineCoverage, coveragePercent, unreadRanges } from "../domain/coverage-ledger";
+import { readAcousticContinuityDefault, saveAcousticContinuityDefault } from "../providers/acoustic-default";
 import { ensureRestorableBackup } from "../domain/memo-review";
 import { ClientCopy } from "./ClientCopy";
 import { blueprints, factLabels, memoSpeakerLabel, MEMO_TEMPLATES, type MemoTemplate, type FactStatus } from "../domain/memo-templates";
@@ -172,7 +173,7 @@ export function MeetingWorkspace({
     [chunkManifest, setChunkManifest] = useState<LongAudioManifest>(),
     [chunkProgress, setChunkProgress] = useState<{ total: number; done: number; nextIndex: number; blockedIndex: number | null }>(),
     [chunkProgressText, setChunkProgressText] = useState(""),
-    [acousticConsent, setAcousticConsent] = useState(false),
+    [acousticConsent, setAcousticConsent] = useState(readAcousticContinuityDefault),
     [sampleRange, setSampleRange] = useState<{ start: number; end: number } | null>(null),
     [audioStopToken, setAudioStopToken] = useState(0);
   const player = useRef<PlayerLike | null>(null),
@@ -612,7 +613,7 @@ export function MeetingWorkspace({
       const selection = savedStandard ? { provider: savedStandard.provider, model: savedStandard.model } : { ...getSelection(stage) };
       setReviewedRetry(false);
       if (stage === "memo") setCostAcknowledged(false);
-      if (stage === "speech") setAcousticConsent(false);
+      if (stage === "speech") setAcousticConsent(readAcousticContinuityDefault());
       if (stage === "speech" && m.audio?.chunked) {
         const manifest = await getLongAudioManifest(m.id);
         if (!manifest) throw new Error("The chunk manifest is missing. Reattach or restore the long recording before transcription.");
@@ -2281,7 +2282,7 @@ export function MeetingWorkspace({
                   <input
                     type="checkbox"
                     checked={acousticConsent}
-                    onChange={(event) => setAcousticConsent(event.target.checked)}
+                    onChange={(event) => { setAcousticConsent(event.target.checked); saveAcousticContinuityDefault(event.target.checked); }}
                   />{" "}
                   {m.audio.chunked
                     ? t("Automatically associate the same anonymous voice across recording parts (may download the speaker model once, about 102 MB, from huggingface.co).", "自动跨录音部分关联同一匿名声音（可能会从 huggingface.co 一次性下载约 102 MB 的说话人模型）。")
