@@ -248,3 +248,61 @@ describe("MeetingRecorder on Safari", () => {
     await deleteRecording(recorder.id);
   });
 });
+
+describe("MeetingRecorder after interruptions", () => {
+  it("continues a recording a closed tab left behind, as a new part after the saved audio", async () => {
+    const first = await MeetingRecorder.start({ title: "Crashed", includeTab: false, onChange: () => undefined });
+    lastRecorder!.emit("before");
+    await new Promise((r) => setTimeout(r, 300));
+    lastRecorder!.emit("-more");
+    await flush();
+    // The tab dies here: no stop().
+    const left = (await findUnfinishedRecordings(Date.now() + 10_000)).find((s) => s.id === first.id)!;
+    const again = await MeetingRecorder.continue(left, { includeTab: false, onChange: () => undefined });
+    expect(again.id).toBe(first.id);
+    lastRecorder!.emit("after");
+    await flush();
+    const session = await again.stop();
+    expect(session.parts?.map((p) => p.index)).toEqual([0, 1]);
+    expect(session.parts![1]!.startMs).toBe(session.parts![0]!.durationMs);
+    expect(session.events.map((e) => e.kind)).toContain("continued");
+    const assembled = await assembleRecordingParts(first.id);
+    expect(await Promise.all(assembled.parts.map((p) => p.blob.text()))).toEqual(["before-more", "after"]);
+    await deleteRecording(first.id);
+  });
+
+  it("records a re-opened microphone as a new part when there is no audio mix", async () => {
+    class StuckContext extends FakeAudioContext {
+      state = "suspended";
+      override resume() {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    vi.stubGlobal("AudioContext", StuckContext);
+    const tracks: FakeTrack[] = [];
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => {
+          const track = new FakeTrack();
+          tracks.push(track);
+          return new FakeStream([track]);
+        }),
+        getDisplayMedia: vi.fn(),
+      },
+    });
+    const recorder = await MeetingRecorder.start({ title: "Fallback", includeTab: false, onChange: () => undefined });
+    const firstPart = lastRecorder!;
+    firstPart.emit("one");
+    await flush();
+    tracks[0]!.readyState = "ended";
+    tracks[0]!.dispatchEvent(new Event("ended"));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(lastRecorder).not.toBe(firstPart);
+    lastRecorder!.emit("two");
+    await flush();
+    await recorder.stop();
+    const assembled = await assembleRecordingParts(recorder.id);
+    expect(await Promise.all(assembled.parts.map((p) => p.blob.text()))).toEqual(["one", "two"]);
+    await deleteRecording(recorder.id);
+  });
+});

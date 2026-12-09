@@ -7,7 +7,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ACTIVITY_STEP_SECONDS, quantizeRms } from "../domain/source-activity";
 
 export type RecordingSource = "mic" | "tab";
-export type RecordingEvent = { at: number; kind: "paused" | "resumed" | "hidden" | "visible" | "mic-lost" | "mic-restored" | "tab-ended" };
+export type RecordingEvent = { at: number; kind: "paused" | "resumed" | "hidden" | "visible" | "mic-lost" | "mic-restored" | "tab-ended" | "continued" };
 
 export type RecordingSession = {
   id: string;
@@ -347,11 +347,24 @@ export class MeetingRecorder {
     return r;
   }
 
+  /**
+   * Continue a recording that a closed tab or killed app left behind: the same session gets a new part that starts
+   * where the saved audio ends, so saving later gives one recording.
+   */
+  static async continue(
+    session: RecordingSession,
+    options: { includeTab: boolean; onChange: () => void; partMs?: number; onPartFinished?: (index: number) => void },
+  ): Promise<MeetingRecorder> {
+    const r = new MeetingRecorder(options.onChange, options.partMs, options.onPartFinished);
+    await r.begin(session.title, options.includeTab, session);
+    return r;
+  }
+
   get id() {
     return this.session.id;
   }
 
-  private async begin(title: string, includeTab: boolean) {
+  private async begin(title: string, includeTab: boolean, previous?: RecordingSession) {
     // Safari only lets an AudioContext start inside the person's tap. After the permission prompt the tap is used up
     // and resume() would wait forever, so the context is created and started before anything is awaited.
     let early: AudioContext | null = null;
@@ -424,6 +437,10 @@ export class MeetingRecorder {
     this.tabStream?.getAudioTracks()[0]?.addEventListener("ended", () => this.log("tab-ended"));
     this.tabStream?.getVideoTracks()[0]?.addEventListener("ended", () => this.log("tab-ended"));
     const now = Date.now();
+    if (previous) {
+      await this.adopt(previous, recordStream, mimeType);
+      return;
+    }
     this.session = {
       id: crypto.randomUUID(),
       title,
@@ -458,6 +475,48 @@ export class MeetingRecorder {
     this.onChange();
   }
 
+  /** Second half of begin() for a continued session: close its last part and open a new one after it. */
+  private async adopt(previous: RecordingSession, recordStream: MediaStream, mimeType: string) {
+    const database = await db();
+    const keys = await database.getAllKeysFromIndex("chunks", "bySession", previous.id);
+    const parts = (previous.parts?.length ? previous.parts : [{ index: 0, startMs: 0 }]).map((p) => ({ ...p }));
+    const last = parts[parts.length - 1]!;
+    if (last.durationMs === undefined) last.durationMs = Math.max(0, Math.round(previous.activeMs - last.startMs));
+    this.part = last.index + 1;
+    parts.push({ index: this.part, startMs: last.startMs + last.durationMs });
+    this.seq = keys.reduce((max, key) => Math.max(max, (key as [string, number])[1] + 1), 0);
+    this.bankedMs = last.startMs + last.durationMs;
+    this.lastSoundAt = this.bankedMs;
+    const activity = previous.activity && this.tabAnalyser ? previous.activity : undefined;
+    this.session = {
+      ...previous,
+      status: "recording",
+      lastWriteAt: Date.now(),
+      activeMs: this.bankedMs,
+      parts,
+      events: [...previous.events],
+      marks: [...previous.marks],
+      ...(activity ? { activity } : {}),
+    };
+    if (!activity) delete this.session.activity;
+    await database.put("sessions", this.snapshot());
+    this.stream = recordStream;
+    // A continued part must use the container of the parts before it; the browser that recorded them supports it.
+    this.mimeChoice = mimeType && extensionFor(mimeType) === extensionFor(previous.mimeType) ? mimeType : previous.mimeType;
+    this.recorder = this.startPart(this.part);
+    this.activeSince = performance.now();
+    this.log("continued");
+    this.rotationTimer = setInterval(() => {
+      void this.rotateIfDue();
+      this.watchSound();
+    }, 1000);
+    void navigator.storage?.persist?.().catch(() => undefined);
+    if (this.session.activity) this.activityTimer = setInterval(() => this.sampleActivity(), ACTIVITY_STEP_SECONDS * 1000);
+    document.addEventListener("visibilitychange", this.onVisibility);
+    await this.acquireWakeLock();
+    this.onChange();
+  }
+
   private startPart(part: number): MediaRecorder {
     const recorder = new MediaRecorder(this.stream, {
       ...(this.mimeChoice ? { mimeType: this.mimeChoice } : {}),
@@ -475,8 +534,17 @@ export class MeetingRecorder {
     if (this.stopped || this.rotating || this.recorder.state !== "recording") return;
     const parts = this.session.parts!;
     const current = parts[parts.length - 1]!;
+    if (this.activeMs() - current.startMs < (this.partMs ?? partLengthMs(this.session.mimeType))) return;
+    await this.rotate();
+  }
+
+  /** Close the current part and record the next one, from this.stream (which may just have been replaced). */
+  private async rotate() {
+    if (this.rotating) await this.rotating;
+    if (this.stopped) return;
+    const parts = this.session.parts!;
+    const current = parts[parts.length - 1]!;
     const now = this.activeMs();
-    if (now - current.startMs < (this.partMs ?? partLengthMs(this.session.mimeType))) return;
     const old = this.recorder;
     const closed = new Promise<void>((resolve) => old.addEventListener("stop", () => resolve(), { once: true }));
     current.durationMs = Math.round(now - current.startMs);
@@ -547,12 +615,17 @@ export class MeetingRecorder {
    * the page is visible again. force re-opens a track that looks live but carries no sound.
    */
   private async restoreMic(force = false) {
-    if (this.stopped || !this.context || document.visibilityState !== "visible") return;
+    if (this.stopped || document.visibilityState !== "visible") return;
     if (!force && this.micStream?.getAudioTracks().some((t) => t.readyState === "live" && !t.muted)) return;
     const previous = this.micStream;
     try {
       this.micStream = await this.openMic();
       this.connectMic(this.micStream);
+      if (!this.context) {
+        // Without the Web Audio mix the recorder holds the old track itself: record the new one as a new part.
+        this.stream = this.micStream;
+        if (this.recorder.state === "recording") await this.rotate();
+      }
       if (previous && previous !== this.micStream) previous.getTracks().forEach((t) => t.stop());
       this.lastSoundAt = this.activeMs();
       this.log("mic-restored");
@@ -563,6 +636,8 @@ export class MeetingRecorder {
 
   /** Person-initiated: re-open the microphone, for when it records only silence. */
   async reconnectMic() {
+    // Called from a tap: this is the moment Safari allows a context interrupted by a call or Siri to run again.
+    if (this.context && this.context.state !== "running" && this.context.state !== "closed") void this.context.resume().catch(() => undefined);
     await this.restoreMic(true);
   }
 
@@ -579,6 +654,12 @@ export class MeetingRecorder {
     if (this.stopped) return;
     if (document.visibilityState === "hidden") {
       this.log("hidden");
+      // iOS may freeze the page right after this event: write the last second now.
+      try {
+        if (this.recorder.state === "recording") this.recorder.requestData();
+      } catch {
+        // Some browsers refuse requestData in odd states; the next timeslice still arrives.
+      }
       return;
     }
     this.log("visible");

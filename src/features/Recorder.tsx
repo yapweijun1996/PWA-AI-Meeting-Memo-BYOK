@@ -43,11 +43,20 @@ function defaultTitle(language: string) {
   return translateUi(language, `Recording ${stamp}`, `录音 ${stamp}`);
 }
 
-export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (m: Meeting) => void | Promise<void> }) {
+export function Recorder({
+  onClose,
+  onSaved,
+  continueSession,
+}: {
+  onClose: () => void;
+  onSaved: (m: Meeting) => void | Promise<void>;
+  /** An unfinished recording to continue: new audio is added after what was saved. */
+  continueSession?: RecordingSession;
+}) {
   const language = useUiLanguage();
   const t = (en: string, zh: string) => translateUi(language, en, zh);
-  const [title, setTitle] = useState(() => defaultTitle(language));
-  const [includeTab, setIncludeTab] = useState(false);
+  const [title, setTitle] = useState(() => continueSession?.title ?? defaultTitle(language));
+  const [includeTab, setIncludeTab] = useState(() => Boolean(continueSession?.sources.includes("tab") && tabCaptureSupported()));
   const [consent, setConsent] = useState(false);
   const signedIn = Boolean(getKey(getSelection("speech").provider));
   const [liveSpeech, setLiveSpeech] = useState(true);
@@ -82,8 +91,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
     setPhase("starting");
     try {
       const transcribeWhileRecording = liveSpeech && signedIn;
-      recorder.current = await MeetingRecorder.start({
-        title,
+      const options = {
         includeTab,
         onChange: () => recorder.current && setStatus(recorder.current.status()),
         ...(transcribeWhileRecording
@@ -92,7 +100,10 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
               onPartFinished: (part: number) => transcriber.current?.enqueue(part),
             }
           : {}),
-      });
+      };
+      recorder.current = continueSession
+        ? await MeetingRecorder.continue(continueSession, options)
+        : await MeetingRecorder.start({ title, ...options });
       transcriber.current = transcribeWhileRecording
         ? new LivePartTranscriber(recorder.current.id, getSelection("speech"), () => transcriber.current && setSpeechStatus(transcriber.current.status()))
         : null;
@@ -149,7 +160,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
   return (
     <Modal
       className="recorder-dialog"
-      title={t("Record a meeting", "会议录音")}
+      title={continueSession ? t("Continue recording", "继续录音") : t("Record a meeting", "会议录音")}
       onClose={() => {
         if (!live && phase !== "starting") onClose();
       }}
@@ -165,8 +176,16 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
           <>
             <label>
               {t("Meeting title", "会议标题")}
-              <input value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} data-initial-focus />
+              <input value={title} maxLength={160} disabled={Boolean(continueSession)} onChange={(e) => setTitle(e.target.value)} data-initial-focus />
             </label>
+            {continueSession && (
+              <p className="notice" role="status">
+                {t(
+                  `New audio is added after the ${formatDuration(continueSession.activeMs)} already saved, as one recording.`,
+                  `新录音会接在已保存的 ${formatDuration(continueSession.activeMs)} 之后，合成一段录音。`,
+                )}
+              </p>
+            )}
             <fieldset className="recorder-sources">
               <legend>{t("Record from", "录音来源")}</legend>
               <label className="recorder-choice">
@@ -208,7 +227,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
                 </small>
               </span>
             </label>
-            {multiDeviceAvailable && (
+            {multiDeviceAvailable && !continueSession && (
               <label className="recorder-consent">
                 <input type="checkbox" checked={inviteOthers} onChange={(e) => setInviteOthers(e.target.checked)} />
                 <span>
@@ -231,7 +250,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
               </Button>
               <Button className="button primary" type="button" disabled={!supported || !consent || phase === "starting"} onClick={() => void start()}>
                 <Icon glyph={Mic} size="status" />
-                {phase === "starting" ? t("Starting…", "正在启动…") : t("Start recording", "开始录音")}
+                {phase === "starting" ? t("Starting…", "正在启动…") : continueSession ? t("Continue recording", "继续录音") : t("Start recording", "开始录音")}
               </Button>
             </div>
           </>
@@ -341,10 +360,12 @@ export function RecordingRecovery({
   session,
   onDone,
   onSaved,
+  onContinue,
 }: {
   session: RecordingSession;
   onDone: () => void;
   onSaved: (m: Meeting) => void | Promise<void>;
+  onContinue: () => void;
 }) {
   const language = useUiLanguage();
   const t = (en: string, zh: string) => translateUi(language, en, zh);
@@ -400,6 +421,10 @@ export function RecordingRecovery({
           </Button>
           <Button className="button secondary" type="button" disabled={busy} onClick={onDone}>
             {t("Later", "稍后")}
+          </Button>
+          <Button className="button secondary" type="button" disabled={busy || !recorderSupported()} onClick={onContinue}>
+            <Icon glyph={Mic} size="status" />
+            {t("Continue recording", "继续录音")}
           </Button>
           <Button className="button primary" type="button" disabled={busy} onClick={() => void save()} data-initial-focus>
             {busy ? t("Saving…", "正在保存…") : t("Save as meeting", "保存为会议")}

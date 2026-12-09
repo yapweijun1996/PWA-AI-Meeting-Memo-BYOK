@@ -112,6 +112,7 @@ export default function App() {
     [newOpen, setNewOpen] = useState(false),
     [recorderOpen, setRecorderOpen] = useState(false),
     [unfinishedRecording, setUnfinishedRecording] = useState<RecordingSession>(),
+    [continuingRecording, setContinuingRecording] = useState<RecordingSession>(),
     [mobileNav, setMobileNav] = useState(false),
     [help, setHelp] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -295,6 +296,7 @@ export default function App() {
     flushSync(() => {
       setNewOpen(false);
       setRecorderOpen(false);
+      setContinuingRecording(undefined);
       setLoading(true);
     });
     navigate(`/meetings/${m.id}`);
@@ -847,10 +849,26 @@ export default function App() {
         </Button>
       )}
       {recorderOpen && (
-        <Recorder onClose={() => setRecorderOpen(false)} onSaved={created} />
+        <Recorder
+          onClose={() => {
+            setRecorderOpen(false);
+            setContinuingRecording(undefined);
+          }}
+          onSaved={created}
+          continueSession={continuingRecording}
+        />
       )}
       {!recorderOpen && unfinishedRecording && (
-        <RecordingRecovery session={unfinishedRecording} onDone={() => setUnfinishedRecording(undefined)} onSaved={created} />
+        <RecordingRecovery
+          session={unfinishedRecording}
+          onDone={() => setUnfinishedRecording(undefined)}
+          onSaved={created}
+          onContinue={() => {
+            setContinuingRecording(unfinishedRecording);
+            setUnfinishedRecording(undefined);
+            setRecorderOpen(true);
+          }}
+        />
       )}
       {newOpen && (
         <NewMeeting
