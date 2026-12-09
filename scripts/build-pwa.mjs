@@ -114,7 +114,7 @@ const manifest = {
   name: "Meeting Memo",
   short_name: "MeetingMemo",
   description:
-    "Your conversations, thoughtfully captured. A browser-first BYOK workspace.",
+    "Your conversations, thoughtfully captured. A browser-first meeting workspace powered by Pomelo AI.",
   start_url: base,
   scope: base,
   display: "standalone",
