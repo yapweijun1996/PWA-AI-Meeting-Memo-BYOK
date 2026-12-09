@@ -2,8 +2,7 @@ import { syntheticMp3 } from "./helpers/synthetic-recording";
 import { test, expect } from "@playwright/test";
 
 const base = "/PWA-AI-Meeting-Memo-BYOK/";
-const transcriptionEndpoint = "https://api.openai.com/v1/audio/transcriptions";
-const syntheticKey = "synthetic-chunked-playback-key";
+const transcriptionEndpoint = "https://gateway.pomelostem.com/v1/audio/transcriptions";
 
 test.describe.configure({ timeout: 120_000 });
 test.use({ serviceWorkers: "block" });
@@ -44,8 +43,7 @@ test("plays long local recordings across chunk boundaries", async ({ page, brows
   await expect(slider).toBeVisible();
   await expect(page.locator("audio[src]")).toHaveCount(0);
   const meetingHash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(syntheticKey);
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();

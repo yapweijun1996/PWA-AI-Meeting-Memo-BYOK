@@ -764,6 +764,8 @@ test("suggests the most similar voice in speaker review and merges it reversibly
 
 for (const language of ["en", "zh-CN"] as const) {
   test(`discloses model licence sources and activates them by keyboard without model or API requests (${language})`, async ({ page, context, browserName }) => {
+    // Signed out of Pomelo: the remote confirmation must stay disabled.
+    await context.addInitScript(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
     await page.setViewportSize({ width: 390, height: 844 });
     const chinese = language === "zh-CN";
     const label = (english: string, translated: string) => chinese ? translated : english;

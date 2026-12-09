@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { POMELO_BEARER } from "./helpers/pomelo";
 import { unzipSync, zipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { changeTopbarLanguage } from "./helpers/language";
@@ -9,8 +10,7 @@ test.beforeEach(async ({ context }) => {
   await context.route("https://**/*", (route) => route.abort());
 });
 const base = "/PWA-AI-Meeting-Memo-BYOK/";
-const endpoint = "https://api.openai.com/v1/audio/transcriptions";
-const fakeKey = "synthetic-chunked-speech-key";
+const endpoint = "https://gateway.pomelostem.com/v1/audio/transcriptions";
 
 function syntheticMp3(frameCount = 63_000): Buffer {
   const frame = Buffer.alloc(417);
@@ -33,8 +33,7 @@ async function prepare(page: Page, title: string, options: { model?: string; sho
   await dialog.getByRole("button", { name: "Create meeting" }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   const meetingHash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(fakeKey);
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   if (options.model) await page.getByLabel("Transcription model ID").fill(options.model);
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -56,7 +55,7 @@ function installSpeechRoute(page: Page, options: {
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
-      expect(route.request().headers().authorization).toBe(`Bearer ${fakeKey}`);
+      expect(route.request().headers().authorization).toBe(POMELO_BEARER);
       if (count === options.abortOn) {
         await route.abort();
         return;
@@ -166,7 +165,7 @@ test("chunked transcription confirms before sequential per-part requests and mer
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/^\d+ recording parts$/)).toBeVisible();
   await expect(dialog.getByText(/Total estimate: Unknown|Total estimate: US\$/)).toBeVisible();
-  await expect(dialog).toContainText("sent one after another with your key");
+  await expect(dialog).toContainText("sent one after another through Pomelo");
   await expect(dialog).toContainText("nothing is retried automatically");
   expect(routes.count).toBe(0);
   const totalText = await dialog.getByText(/^\d+ recording parts$/).textContent();

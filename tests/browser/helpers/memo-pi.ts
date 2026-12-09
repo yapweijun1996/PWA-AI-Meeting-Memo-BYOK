@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { createMeeting, segment, type Meeting } from "../../../src/domain/model";
 
-export const key = "sk-synthetic-browser-agent-key";
+// The browser key is the Pomelo session token seeded by playwright storageState.
+export const key = "e2e-pomelo-token";
 export const tool = (id = "call-read") => ({
   type: "function_call",
   id: `fc-${id}`,
@@ -79,7 +80,7 @@ export async function setupPiSettings(page: Page, provider: "openai" | "openrout
     new URL(route.request().url()).origin === appOrigin ? route.fallback() : route.abort(),
   );
   await page.goto("./#/settings");
-  await page.getByLabel(provider === "openai" ? "OpenAI API key" : "OpenRouter API key", { exact: true }).fill(key);
+  // Pomelo sign-in comes from the shared storage state; no provider key is typed.
   await page.getByLabel("Memo provider", { exact: true }).selectOption(provider);
   await page
     .getByRole("button", { name: "Save settings", exact: true })

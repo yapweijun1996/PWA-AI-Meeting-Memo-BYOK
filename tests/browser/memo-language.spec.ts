@@ -15,7 +15,7 @@ for (const [preference, instruction] of [
     await context.route("https://**/*", route => route.abort());
     let calls = 0;
     let instructions = "";
-    await page.route("https://api.openai.com/v1/responses", async route => {
+    await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
       if (route.request().method() === "OPTIONS") {
         await route.fulfill({status: 204, headers: {
           "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization,content-type",
@@ -38,7 +38,6 @@ for (const [preference, instruction] of [
     const language = page.getByLabel("Memo output language", {exact: true});
     await expect(language).toHaveValue("interface");
     await language.selectOption(preference);
-    await page.getByLabel("OpenAI API key", {exact: true}).fill("synthetic-language-only");
     await page.getByRole("button", {name: "Save settings", exact: true}).click();
     await expect(page.getByRole("button", {name: "Saved on this device", exact: true})).toBeVisible();
     await page.reload();

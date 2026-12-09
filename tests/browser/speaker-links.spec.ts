@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
+import { POMELO_BEARER } from "./helpers/pomelo";
 
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ timeout: 180_000 });
 const base = "/PWA-AI-Meeting-Memo-BYOK/";
-const endpoint = "https://api.openai.com/v1/audio/transcriptions";
-const fakeKey = "synthetic-speaker-links-key";
+const endpoint = "https://gateway.pomelostem.com/v1/audio/transcriptions";
 
 type ChunkMeta = { index: number; ownStartSeconds: number; ownDurationSeconds: number; leadInSeconds: number };
 type Manifest = { chunks: ChunkMeta[] };
@@ -26,8 +26,7 @@ async function prepare(page: Page) {
   await dialog.getByRole("button", { name: "Create meeting" }).click();
   await expect(page.getByRole("heading", { name: "Speaker overlap links", exact: true })).toBeVisible();
   const meetingHash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(fakeKey);
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
@@ -65,7 +64,7 @@ function installSpeechRoute(page: Page) {
   let manifest: Manifest;
   let requestCount = 0;
   const ready = page.route(endpoint, async (route) => {
-    expect(route.request().headers().authorization).toBe(`Bearer ${fakeKey}`);
+    expect(route.request().headers().authorization).toBe(POMELO_BEARER);
     if (!manifest) throw new Error("Chunk manifest was not loaded before transcription");
     const index = requestCount++;
     const current = manifest.chunks[index];

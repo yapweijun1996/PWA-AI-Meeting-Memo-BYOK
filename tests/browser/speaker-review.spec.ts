@@ -1933,7 +1933,7 @@ test("immersive controls are available in Simplified Chinese", async ({ page }) 
   await page.addInitScript(() => { HTMLElement.prototype.requestFullscreen = () => Promise.reject(new Error("unavailable")); });
   await createFixture(page);
   const meetingHash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await page.getByLabel("Display language / 显示语言").selectOption("zh-CN");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();

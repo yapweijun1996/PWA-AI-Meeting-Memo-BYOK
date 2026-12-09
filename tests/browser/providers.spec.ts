@@ -1,4 +1,5 @@
 import { nextKeyboardControl } from "./helpers/keyboard";
+import { POMELO_BEARER, POMELO_TEST_TOKEN } from "./helpers/pomelo";
 import { chooseStandardMemo, readPiMeeting } from "./helpers/memo-pi";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -133,7 +134,7 @@ test("memo submissions require confirmation, preserve evidence and mark source c
   page, browserName,
 }, info) => {
   let requests = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({
         status: 204,
@@ -181,10 +182,7 @@ test("memo submissions require confirmation, preserve evidence and mark source c
   await page.goto(base);
   await create(page);
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -470,7 +468,7 @@ test("long speaker-aware memos compact transport input and restore original evid
       speakers: (number | string)[];
     }>;
   } | null = null;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({
         status: 204,
@@ -573,10 +571,7 @@ test("long speaker-aware memos compact transport input and restore original evid
     page.getByRole("heading", { name: fixture.title, exact: true }),
   ).toBeVisible();
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-long-memo-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -677,7 +672,7 @@ test("uncertain requests are recorded and never automatically resubmitted", asyn
   page,
 }) => {
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({
         status: 204,
@@ -695,10 +690,7 @@ test("uncertain requests are recorded and never automatically resubmitted", asyn
   await page.goto(base);
   await create(page);
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -730,10 +722,10 @@ test("uncertain requests are recorded and never automatically resubmitted", asyn
 test("recording, transcript, reviewed memo, exports and full backup form one workflow", async ({
   page,
 }, info) => {
-  const memoKey = "synthetic-test-only", speechKey = "synthetic-router-only";
-  const memoUrl = "https://api.openai.com/v1/responses";
-  const speechUrl = "https://openrouter.ai/api/v1/audio/transcriptions";
-  const hasKey = (value: string) => value.includes(memoKey) || value.includes(speechKey);
+  const token = POMELO_TEST_TOKEN;
+  const memoUrl = "https://gateway.pomelostem.com/v1/responses";
+  const speechUrl = "https://gateway.pomelostem.com/v1/audio/transcriptions";
+  const hasKey = (value: string) => value.includes(token);
   const exposedChannels: string[] = [];
   const sentTo: string[] = [];
   page.on("console", message => { if (hasKey(message.text())) exposedChannels.push("console"); });
@@ -744,14 +736,14 @@ test("recording, transcript, reviewed memo, exports and full backup form one wor
       exposedChannels.push("request outside authorization header");
     }
     if (authorization && hasKey(authorization)) {
-      const expectedUrl = authorization === `Bearer ${speechKey}` ? speechUrl : memoUrl;
-      if (authorization !== `Bearer ${speechKey}` && authorization !== `Bearer ${memoKey}` || request.url() !== expectedUrl) {
+      // The Pomelo token goes only to the Pomelo gateway, only in the Authorization header.
+      if (authorization !== POMELO_BEARER || (request.url() !== speechUrl && request.url() !== memoUrl)) {
         exposedChannels.push("unauthorized recipient");
       }
       sentTo.push(request.url());
     }
   });
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     const input = JSON.parse(route.request().postDataJSON().input);
     await route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },
@@ -783,7 +775,7 @@ test("recording, transcript, reviewed memo, exports and full backup form one wor
     });
   });
   await page.route(
-    "https://openrouter.ai/api/v1/audio/transcriptions",
+    "https://gateway.pomelostem.com/v1/audio/transcriptions",
     async (route) => {
       if (route.request().method() === "OPTIONS") {
         await route.fulfill({
@@ -797,7 +789,7 @@ test("recording, transcript, reviewed memo, exports and full backup form one wor
         return;
       }
       expect(route.request().headers().authorization).toBe(
-        "Bearer synthetic-router-only",
+        POMELO_BEARER,
       );
       await route.fulfill({
         headers: { "Access-Control-Allow-Origin": "*" },
@@ -835,21 +827,13 @@ test("recording, transcript, reviewed memo, exports and full backup form one wor
     page.getByText("synthetic-silence.wav", { exact: true }).first(),
   ).toBeVisible();
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenRouter API key", { exact: true })
-    .fill("synthetic-router-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openrouter");
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue(memoKey);
-  await expect(page.getByLabel("OpenRouter API key", { exact: true })).toHaveValue(speechKey);
   await page.evaluate((hash) => {
     location.hash = hash;
   }, hash);
@@ -895,7 +879,7 @@ test("recording, transcript, reviewed memo, exports and full backup form one wor
     expect(text).toContain("Human reviewed greeting.");
     expect(text).toContain("accepted");
     expect(text).not.toContain("synthetic-test-only");
-    expect(text).not.toContain("synthetic-router-only");
+    expect(text).not.toContain(POMELO_TEST_TOKEN);
     if (extension === "json") {
       const document = JSON.parse(text);
       expect(document.audio.present).toBe(false);
@@ -953,7 +937,7 @@ test("preserves zero-width speech evidence across reload without resubmitting", 
 }) => {
   let speechRequests = 0;
   await page.route(
-    "https://openrouter.ai/api/v1/audio/transcriptions",
+    "https://gateway.pomelostem.com/v1/audio/transcriptions",
     async (route) => {
       if (route.request().method() === "OPTIONS") {
         await route.fulfill({
@@ -1001,10 +985,7 @@ test("preserves zero-width speech evidence across reload without resubmitting", 
     buffer: wav,
   });
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenRouter API key", { exact: true })
-    .fill("synthetic-router-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openrouter");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
@@ -1043,16 +1024,13 @@ test("a foreground timeout remains uncertain and never resubmits on reload", asy
 }) => {
   let calls = 0;
   await page.clock.install();
-  await page.route("https://api.openai.com/v1/responses", () => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", () => {
     calls++;
   });
   await page.goto(base);
   await create(page);
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -1079,14 +1057,11 @@ test("a foreground timeout remains uncertain and never resubmits on reload", asy
 test("cancelling a submitted request records billing uncertainty", async ({
   page,
 }) => {
-  await page.route("https://api.openai.com/v1/responses", () => {});
+  await page.route("https://gateway.pomelostem.com/v1/responses", () => {});
   await page.goto(base);
   await create(page);
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -1111,7 +1086,7 @@ test("a rejected HTTP request is failed with unconfirmed billing, not marked uns
   page,
 }) => {
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     await route.fulfill({
       status: 401,
@@ -1122,10 +1097,7 @@ test("a rejected HTTP request is failed with unconfirmed billing, not marked uns
   await page.goto(base);
   await create(page);
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -1139,7 +1111,7 @@ test("a rejected HTTP request is failed with unconfirmed billing, not marked uns
     .click();
   await confirmMemo(page);
   await expect(page.getByRole("alert")).toContainText("HTTP 401");
-  await expect(page.getByRole("alert")).toContainText("Check the key for this provider.");
+  await expect(page.getByRole("alert")).toContainText("Sign in with Pomelo again in Settings.");
   await page.getByText("Processing history", { exact: false }).click();
   await expect(page.getByText("Memo · failed", { exact: true })).toBeVisible();
   await expect(page.getByText(/possibly charged|可能已收费/)).toBeVisible();
@@ -1150,7 +1122,7 @@ test("a completed background request cannot replace a different meeting view", a
   page,
 }) => {
   let release: () => void = () => {};
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     const input = JSON.parse(route.request().postDataJSON().input);
     await new Promise<void>((resolve) => {
       release = resolve;
@@ -1188,10 +1160,7 @@ test("a completed background request cannot replace a different meeting view", a
   await create(page, "Original meeting");
   const hash = new URL(page.url()).hash,
     id = hash.split("/").at(-1)!;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
     page.getByRole("button", { name: "Saved on this device" }),
@@ -1244,11 +1213,11 @@ test("default OpenAI speech and selected OpenRouter memo use their own model and
   let speechCalls = 0,
     memoCalls = 0;
   await page.route(
-    "https://api.openai.com/v1/audio/transcriptions",
+    "https://gateway.pomelostem.com/v1/audio/transcriptions",
     async (route) => {
       speechCalls++;
       expect(route.request().headers().authorization).toBe(
-        "Bearer synthetic-openai-only",
+        POMELO_BEARER,
       );
       expect(route.request().postData()).toContain("gpt-transcribe");
       await route.fulfill({
@@ -1257,10 +1226,10 @@ test("default OpenAI speech and selected OpenRouter memo use their own model and
       });
     },
   );
-  await page.route("https://openrouter.ai/api/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     memoCalls++;
     expect(route.request().headers().authorization).toBe(
-      "Bearer synthetic-router-only",
+      POMELO_BEARER,
     );
     const body = route.request().postDataJSON();
     expect(body.model).toBe("openai/gpt-6-luna");
@@ -1315,17 +1284,11 @@ test("default OpenAI speech and selected OpenRouter memo use their own model and
     .setInputFiles({ name: "test.wav", mimeType: "audio/wav", buffer: wav });
   await expect(page.locator(".recording-info")).toContainText("test.wav");
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await expect(page.getByLabel("Transcription provider")).toHaveValue(
     "openrouter",
   );
   await expect(page.getByLabel("Memo provider")).toHaveValue("openai");
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-openai-only");
-  await page
-    .getByLabel("OpenRouter API key", { exact: true })
-    .fill("synthetic-router-only");
   await page.getByLabel("Memo provider").selectOption("openrouter");
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -1334,15 +1297,12 @@ test("default OpenAI speech and selected OpenRouter memo use their own model and
   ).toBeVisible();
   expect(speechCalls + memoCalls).toBe(0);
   await page.reload();
-  await expect(
-    page.getByLabel("OpenRouter API key", { exact: true }),
-  ).toHaveValue("synthetic-router-only");
   await expect(page.getByLabel("Memo provider")).toHaveValue("openrouter");
   await page.evaluate((value) => {
     location.hash = value;
   }, hash);
   await page.getByRole("button", { name: "Transcribe", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("api.openai.com");
+  await expect(page.getByRole("dialog")).toContainText("gateway.pomelostem.com");
   await expect(page.getByRole("dialog")).toContainText("gpt-transcribe");
   expect(speechCalls).toBe(0);
   // Decoders can deliver the precise duration at the same time as consent.
@@ -1374,7 +1334,7 @@ test("processing indicator stays bounded on desktop and mobile and supports redu
   page,
 }) => {
   let requests = 0;
-  await page.route("https://api.openai.com/v1/audio/transcriptions", () => {
+  await page.route("https://gateway.pomelostem.com/v1/audio/transcriptions", () => {
     requests++;
   });
   await page.setViewportSize({ width: 1920, height: 1000 });
@@ -1387,10 +1347,7 @@ test("processing indicator stays bounded on desktop and mobile and supports redu
   });
   await expect(page.getByText("test.wav", { exact: true }).first()).toBeVisible();
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(
@@ -1444,7 +1401,7 @@ test("safe error guidance explains a provider duration rejection without exposin
 }) => {
   let calls = 0;
   await page.route(
-    "https://api.openai.com/v1/audio/transcriptions",
+    "https://gateway.pomelostem.com/v1/audio/transcriptions",
     async (route) => {
       calls++;
       await route.fulfill({
@@ -1470,10 +1427,7 @@ test("safe error guidance explains a provider duration rejection without exposin
   });
   await expect(page.getByText("test.wav", { exact: true }).first()).toBeVisible();
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page
     .getByLabel("Transcription model ID")
@@ -1514,7 +1468,7 @@ test("long OpenAI diarization shows an advisory before a paid submission", async
     });
   });
   let calls = 0;
-  await page.route("https://api.openai.com/v1/audio/transcriptions", () => {
+  await page.route("https://gateway.pomelostem.com/v1/audio/transcriptions", () => {
     calls++;
   });
   await page.goto(base);
@@ -1544,10 +1498,7 @@ test("long OpenAI diarization shows an advisory before a paid submission", async
   );
   await expect(page.locator(".recording-info")).toContainText("25:00");
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-test-only");
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByLabel("Transcription provider").selectOption("openai");
   await page
     .getByLabel("Transcription model ID")
@@ -1575,8 +1526,7 @@ test("five memo templates retain versions, cited passages and a separate custome
   await page.goto(base);
   await create(page);
   const meetingRoute = new URL(page.url()).hash;
-  await page.getByRole("link", {name:"Settings & API keys"}).click();
-  await page.getByLabel("OpenAI API key",{exact:true}).fill("synthetic-template-key");
+  await page.getByRole("link", {name:"Settings & account"}).click();
   await page.getByRole("button",{name:"Save settings"}).click();
   await expect(page.getByRole("button",{name:"Saved on this device"})).toBeVisible();
   await page.evaluate(hash => { location.hash = hash; }, meetingRoute);
@@ -1591,7 +1541,7 @@ test("five memo templates retain versions, cited passages and a separate custome
     ["client","Client Recap","action","Party"],
   ];
   for (const [key, title, type] of cases) {
-    await page.route("https://api.openai.com/v1/responses", async route => {
+    await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
       const body = route.request().postDataJSON();
       expect(body.instructions).toContain(title);
       expect(body.text.format.schema.properties.items.items.required).toContain("fact_status");

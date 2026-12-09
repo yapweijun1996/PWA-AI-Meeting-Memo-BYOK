@@ -39,14 +39,14 @@ test("the navigation drawer opens, reaches Settings and closes with Escape", asy
   await page.goto(base);
   const open = page.getByRole("button", { name: "Open navigation" });
   await open.click();
-  const settings = page.getByRole("link", { name: "Settings & API keys" });
+  const settings = page.getByRole("link", { name: "Settings & account" });
   await expect(settings).toBeVisible();
   await settings.click();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Memo model ID", { exact: true })).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   await open.click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("link", { name: "Settings & API keys" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Settings & account" })).toBeHidden();
 });
 
 test("creating a meeting from a transcript works inside the phone viewport", async ({ page }) => {

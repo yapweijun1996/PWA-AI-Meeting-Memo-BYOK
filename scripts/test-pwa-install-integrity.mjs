@@ -91,10 +91,11 @@ try {
       await page.waitForFunction(() => !!globalThis.navigator.serviceWorker.controller);
       const entry = page.locator('script[type="module"][src]');
       await expect(entry).toHaveAttribute("src", baseline.entry);
-      const memoKey = "synthetic-test-only", speechKey = "synthetic-router-only";
-      await page.getByRole("link", { name: "Settings & API keys" }).click();
-      await page.getByLabel("OpenAI API key", { exact: true }).fill(memoKey);
-      await page.getByLabel("OpenRouter API key", { exact: true }).fill(speechKey);
+      // The Pomelo session token is the only credential; it must never reach the app cache.
+      const pomeloSession = JSON.parse(await readFile("tests/browser/helpers/pomelo-signed-in.json", "utf8")).origins[0].localStorage[0];
+      const pomeloToken = JSON.parse(pomeloSession.value).tokens.accessToken;
+      await page.evaluate(({ name, value }) => localStorage.setItem(name, value), pomeloSession);
+      await page.getByRole("link", { name: "Settings & account" }).click();
       await page.getByRole("button", { name: "Save settings" }).click();
       await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
       await page.goto(url);
@@ -189,7 +190,7 @@ try {
           }
         }
         return count;
-      }, { base, needles: [memoKey, speechKey] });
+      }, { base, needles: [pomeloToken] });
       assert(inspectedEntries > 0, "No app cache entries inspected");
       if (fixture) {
         const build = await verifyForwardRecovery(page, candidate, fixture);

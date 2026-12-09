@@ -199,21 +199,19 @@ test("settings separates storage and about while preserving API drafts", async (
   page,
 }) => {
   await page.goto("./#/settings");
-  await page
-    .getByLabel("OpenAI API key", { exact: true })
-    .fill("synthetic-unsaved-layout-key");
+  await page.getByLabel("Memo model ID").fill("synthetic-unsaved-layout-model");
   await page.getByRole("tab", { name: "Storage", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Storage monitor", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toBeHidden();
+  await expect(page.getByLabel("Memo model ID")).toBeHidden();
   await page.getByRole("tab", { name: "About", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "About this workspace", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "AI & models", exact: true }).click();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue(
-    "synthetic-unsaved-layout-key",
+  await expect(page.getByLabel("Memo model ID")).toHaveValue(
+    "synthetic-unsaved-layout-model",
   );
 });
 

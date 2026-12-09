@@ -14,6 +14,8 @@ export type PomeloAccount = {
   app_id: string;
   scopes: string[];
   credit?: { balance_points: number } | null;
+  /** Local time the account was read; not part of the Pomelo response. */
+  fetched_at?: number;
 };
 type Tokens = { accessToken: string; refreshToken?: string; expiresAt: number };
 type Stored = { tokens?: Tokens; account?: PomeloAccount | null; pending?: { verifier: string; state: string } };
@@ -33,7 +35,7 @@ const write = (value: Stored) => {
   memory = value;
   notify();
 };
-let memory: Stored = typeof localStorage === "undefined" ? {} : read();
+let memory: Stored = read();
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshing: Promise<void> | undefined;
 
@@ -164,16 +166,18 @@ function scheduleRefresh() {
   refreshTimer = setTimeout(() => void refresh(), wait);
 }
 
-/** Read the signed-in person, company and AI credit balance. */
-export async function refreshPomeloAccount(): Promise<PomeloAccount | null> {
+const ACCOUNT_MAX_AGE_MS = 60_000;
+/** Read the signed-in person, company and AI credit balance; a reading younger than a minute is reused. */
+export async function refreshPomeloAccount(force = false): Promise<PomeloAccount | null> {
   if (POMELO_MOCK) return memory.account ?? null;
+  if (!force && memory.account?.fetched_at && Date.now() - memory.account.fetched_at < ACCOUNT_MAX_AGE_MS) return memory.account;
   const token = getPomeloToken();
   if (!token) return null;
   try {
     const response = await fetch(`${POMELO_ISSUER}/apps/api/v1/me`, { headers: { Authorization: `Bearer ${token}` }, credentials: "omit", cache: "no-store" });
     if (response.status === 401) { await refresh(); return memory.account ?? null; }
     if (!response.ok) return memory.account ?? null;
-    const account = (await response.json()) as PomeloAccount;
+    const account = { ...((await response.json()) as PomeloAccount), fetched_at: Date.now() };
     write({ ...memory, account });
     return account;
   } catch {
@@ -214,6 +218,5 @@ export async function initializePomeloSession(): Promise<string> {
       scheduleRefresh();
       notify();
     });
-  void refreshPomeloAccount();
   return error;
 }

@@ -441,11 +441,11 @@ export default function App() {
             href="#/settings"
             onClick={() => setMobileNav(false)}
             aria-current={route === "/settings" ? "page" : undefined}
-            data-tooltip={navTip(t("Settings & Pomelo account", "设置与 Pomelo 账户"))}
+            data-tooltip={navTip(t("Settings & account", "设置与账户"))}
             className={route === "/settings" ? "active" : ""}
           >
             <Icon glyph={SettingsIcon} size="control" />
-            <span className="nav-text">{t("Settings & Pomelo account", "设置与 Pomelo 账户")}</span>
+            <span className="nav-text">{t("Settings & account", "设置与账户")}</span>
           </a>
           <Button data-tooltip={navTip(t("How it works", "使用说明"))} onClick={() => setHelp(true)}>
             <Icon glyph={HelpCircle} size="control" />
@@ -515,7 +515,7 @@ export default function App() {
           <span className="privacy-top" data-tooltip={t("Meetings are saved locally. AI requests use your selected provider.", "\u4f1a\u8bae\u4fdd\u5b58\u5728\u672c\u5730\u3002AI \u8bf7\u6c42\u4f7f\u7528\u60a8\u9009\u62e9\u7684\u670d\u52a1\u5546\u3002")}>
             <Icon glyph={ShieldCheck} size="compact" />
             {online
-              ? t("Local storage · Pomelo AI", "\u672c\u5730\u5b58\u50a8 · Pomelo AI")
+              ? t("Local data · Pomelo", "\u672c\u5730\u6570\u636e · Pomelo")
               : t("Browser reports offline · Local storage", "浏览器显示离线 · 本地存储")}
           </span>
         </header>

@@ -3,8 +3,8 @@ import { confirm, memo, piBrowserOrigin, readPiMeeting, setup, sse, stream, tool
 
 test.use({ serviceWorkers: "block" });
 
-const openAI = "https://api.openai.com/v1/responses";
-const openRouter = "https://openrouter.ai/api/v1/chat/completions";
+const openAI = "https://gateway.pomelostem.com/v1/responses";
+const openRouter = "https://gateway.pomelostem.com/v1/chat/completions";
 const marker = "Synthetic selective review result";
 
 async function startReview(page: Page, respond: (route: Route, attempt: number) => Promise<void>, provider: "openai" | "openrouter" = "openai") {
@@ -15,7 +15,7 @@ async function startReview(page: Page, respond: (route: Route, attempt: number) 
     const url = new URL(route.request().url());
     if (url.origin === appOrigin) return route.fallback();
     // The free pre-send key check is expected; it must never carry a request body or generate tokens.
-    if (route.request().method() === "GET" && (url.href === "https://api.openai.com/v1/models" || url.href === "https://openrouter.ai/api/v1/key"))
+    if (route.request().method() === "GET" && (url.href === "https://gateway.pomelostem.com/v1/models" || url.href === "https://gateway.pomelostem.com/v1/key"))
       return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, json: { data: [] } });
     if (url.href !== (provider === "openai" ? openAI : openRouter) || route.request().method() !== "POST") {
       unexpected.push(url.origin + url.pathname);

@@ -883,7 +883,7 @@ test("confirmed deletion in another tab keeps an open transcript draft until the
 test("an acknowledged orphan receipt no longer blocks a confirmed update", async ({ page, context }) => {
   await setup(page);
   let request: Route | undefined;
-  await page.route("https://api.openai.com/v1/responses", route => { request = route; });
+  await page.route("https://gateway.pomelostem.com/v1/responses", route => { request = route; });
   await page.getByRole("button", { name: "Generate meeting notes", exact: true }).first().click();
   const confirmation = page.getByRole("dialog");
   await chooseStandardMemo(confirmation);

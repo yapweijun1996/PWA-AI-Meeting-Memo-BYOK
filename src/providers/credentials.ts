@@ -53,6 +53,8 @@ export function subscribeSettingsChanges(listener: () => void) {
   return () => window.removeEventListener("memo-keys-changed", listener);
 }
 export const getSettingsRevision = () => settings.revision;
+/** Changes when settings or Pomelo sign-in change, so views re-render for either. */
+export const getCredentialSnapshot = () => `${settings.revision}:${getPomeloToken() ? "in" : "out"}`;
 export const defaultModel = (provider: Provider, stage: Stage) =>
   defaults[provider][stage];
 export const getSelection = (stage: Stage): Selection => ({

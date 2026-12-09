@@ -101,7 +101,7 @@ export function MemoGenerationConfirmation({
       <section className="memo-confirm-section" aria-labelledby="memo-settings-title">
         <h3 id="memo-settings-title"><Icon glyph={Settings2} size="control" />{t("Generation settings", "生成设置")}</h3>
         <dl className="memo-confirm-settings">
-          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{t("Pomelo AI Gateway · billed to Pomelo AI credit", "Pomelo AI Gateway · 从 Pomelo AI 积分扣费")}</dd></div>
+          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{selection.provider === "openai" ? t("Pomelo AI Gateway · OpenAI models", "Pomelo AI Gateway · OpenAI 模型") : t("Pomelo AI Gateway · OpenRouter models", "Pomelo AI Gateway · OpenRouter 模型")}</dd></div>
           <div><dt>{t("AI model", "AI 模型")}</dt><dd>{selection.model}</dd></div>
           <div><dt>{t("Memo type","纪要类型")}</dt><dd>{template ? t(...blueprints[template].name) : t("Meeting notes", "会议笔记")}</dd></div>
           <div><dt>{t("Output language", "输出语言")}</dt><dd>{memoLanguageLabel(confirmation.outputLanguage ?? "meeting", language)}</dd></div>

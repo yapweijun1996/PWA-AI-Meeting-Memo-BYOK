@@ -3,7 +3,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { sampleMeeting } from "../../src/domain/model";
 
 test.use({ serviceWorkers: "block" });
-const key = "sk-synthetic-browser-chat-key";
 const frame = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
 const sse = (output: Record<string, unknown>[], deltas: string[] = [], thinking = "") => frame("response.created", { response: { id: "r", status: "in_progress" } }) +
   (thinking ? frame("response.output_item.added", { output_index: 0, item: { type: "reasoning", id: "rs", summary: [] } }) +
@@ -22,7 +21,7 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
   const meeting = sampleMeeting();
   const first = meeting.segments[0];
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", route => {
     calls += 1;
     const body = calls === 1
       ? sse([{ type: "function_call", id: "fc1", call_id: "c1", name: "read_transcript_range", arguments: JSON.stringify({ startIndex: 0, count: 1 }), status: "completed" }], [], "Checking the opening passage.")
@@ -36,8 +35,7 @@ test("meeting chat streams reasoning, a lookup and a cited answer", async ({ pag
     request.onerror = () => reject(request.error);
     request.onsuccess = () => { const db = request.result; const tx = db.transaction("meetings", "readwrite"); tx.objectStore("meetings").put(value); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
   }), meeting);
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(key);
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
   await page.goto(`/PWA-AI-Meeting-Memo-BYOK/#/meetings/${meeting.id}`);
@@ -80,7 +78,7 @@ test("a chat message counts as a running request until it finishes or is stopped
   const meeting = sampleMeeting();
   let release: () => void = () => undefined;
   const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     await held;
     await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },
       body: sse([{ type: "message", id: "m1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Done.", annotations: [] }] }], ["Done."]) });
@@ -92,8 +90,7 @@ test("a chat message counts as a running request until it finishes or is stopped
     request.onerror = () => reject(request.error);
     request.onsuccess = () => { const db = request.result; const tx = db.transaction("meetings", "readwrite"); tx.objectStore("meetings").put(value); tx.oncomplete = () => { db.close(); resolve(); }; };
   }), meeting);
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(key);
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
   await page.goto(`/PWA-AI-Meeting-Memo-BYOK/#/meetings/${meeting.id}`);

@@ -90,7 +90,9 @@ assert(manifest.icons.some((i) => i.purpose === "maskable"));
 const worker = await readFile("dist/sw.js", "utf8");
 assert(worker.includes(base));
 assert(
-  !worker.includes("api.openai.com") &&
+  !worker.includes("gateway.pomelostem.com") &&
+    !worker.includes("app.pomelostem.com") &&
+    !worker.includes("api.openai.com") &&
     !worker.includes("api.deepgram.com") &&
     !worker.includes("openrouter.ai"),
 );

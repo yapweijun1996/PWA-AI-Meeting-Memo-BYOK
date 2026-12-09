@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4180/PWA-AI-Meeting-Memo-BYOK/",
     trace: "retain-on-failure",
+    // Meeting Memo runs on Pomelo AI credit: tests start signed in to Pomelo with a synthetic token.
+    storageState: "tests/browser/helpers/pomelo-signed-in.json",
     acceptDownloads: true,
   },
   webServer: {

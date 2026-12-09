@@ -67,7 +67,7 @@ import { inspectAudio } from "../audio/files";
 import { attachLongRecording, isLongRecordingCandidate } from "../audio/long-import";
 import { getLongAudioManifest, type LongAudioManifest } from "../storage/long-audio-store";
 import { ChunkedAudio, type PlayerLike } from "../audio/chunked-audio";
-import { getKey, getSelection, getSpeechEstimate, getSettingsRevision, subscribeSettingsChanges, getMemoOutputLanguage } from "../providers/credentials";
+import { getKey, getSelection, getSpeechEstimate, getCredentialSnapshot, subscribeSettingsChanges, getMemoOutputLanguage } from "../providers/credentials";
 import { beginRequest, cancelProcessing, finishRequest, runJob, isProcessingMeeting } from "../jobs/runner";
 import { requireVoiceAnalysisLocks, withVoiceAnalysisLock } from "../jobs/voice-analysis-lock";
 import { analyzeExistingMeetingAcoustics, readAcousticOutcome, exportVoiceEvaluation, listCurrentAcousticEmbeddings } from "../jobs/acoustic-continuity";
@@ -232,7 +232,7 @@ export function MeetingWorkspace({
   const analyzeVoicesAfterSpeech = acousticConsent && !speechIsKnownTextOnly;
   const invalidTranscriptionVoiceCount = analyzeVoicesAfterSpeech && invalidLocalVoiceCount;
   const uiLanguage = useUiLanguage();
-  useSyncExternalStore(subscribeSettingsChanges, getSettingsRevision, getSettingsRevision);
+  useSyncExternalStore(subscribeSettingsChanges, getCredentialSnapshot, getCredentialSnapshot);
   const t = (en: string, zh: string) => translateUi(uiLanguage, en, zh);
   const overlap = recordingOverlap(m.audio);
   function navigateTab(next: string) {

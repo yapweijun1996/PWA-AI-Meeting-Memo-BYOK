@@ -8,6 +8,7 @@ import {
   Check,
   ExternalLink,
   KeyRound,
+  LockKeyhole,
   HardDrive,
 } from "lucide-react";
 import {
@@ -234,6 +235,12 @@ export function Settings() {
               {t("AI runs through Pomelo and uses your company's AI credit. Choose a model for each step and save to keep it on this device.", "AI 经由 Pomelo 运行，使用公司的 AI 积分。为每个步骤选择模型，保存后会保留在此设备。")}
             </p>
           </div>
+        </div>
+        <div className="notice">
+          <Icon glyph={LockKeyhole} size="control" />
+          <span>
+            {t("Your Pomelo sign-in is kept in this browser's local storage and is never included in meeting backups. Meetings stay on this device; only what you confirm is sent to Pomelo.", "您的 Pomelo 登录信息保存在此浏览器的本地存储中，不会包含在会议备份里。会议保留在此设备，只有您确认的内容才会发送到 Pomelo。")}
+          </span>
         </div>
           <PomeloAccount t={t} disabled={saving} />
           <div className="connection">
