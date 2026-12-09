@@ -25,3 +25,9 @@ Design: Pomelo project artifact "Memo 会议录音设计" (v0.1, 2026-12-09). Ow
 - Not yet built: near-live transcription during recording. "Me / others" evidence is shown to people only; the memo AI does not read it yet.
 - Recovery saves the recording; continuing the same recording after a crash is not offered yet.
 - Verified: unit tests (`tests/recorder.test.ts`, `tests/webm-split.test.ts`), headless Chromium: 3-part recording saved, played across part boundaries and seeked; WebM acoustic window decodes 4.0 s at 16 kHz; and headless Chromium with a fake microphone (record, pause, resume, highlight, stop and save; reload mid-recording and recover). Not yet verified on a physical iPhone.
+
+## Multi-device recording (preview)
+
+Open the app with `?preview=multidevice`. The recorder then offers "Invite other phones to record too": it shows a QR code and a 6-digit code (`src/features/multidevice/HostPanel.tsx`) and lists joined devices with their received parts. Guests open `#/join/<code>` (`JoinPage.tsx`), give a name and consent, measure the server clock offset, and record their microphone in 5-minute parts; each finished part is declared and uploaded with its server start time (`src/multidevice/guest-uploader.ts`). Afterwards a guest can keep a copy as a meeting on the phone or delete it.
+
+The service is `src/multidevice/session-api.ts`. It follows Pomelo tickets TK-1547 (session/join API) and TK-1546 (temporary GCS relay, 1-day lifecycle). Until those ship, `mockSessionApi` keeps sessions in this browser's localStorage (tabs of one browser only) and stores no audio. Not built yet: downloading guest parts on the host, aligning them by server time, and the "best channel" merge before transcription.

@@ -1,0 +1,18 @@
+.multidevice-host { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-surface); }
+.multidevice-join { display: flex; gap: 16px; align-items: center; }
+.multidevice-join p { margin: 0 0 4px; }
+.qr-code { width: 132px; height: 132px; flex: none; }
+.qr-code-bg { fill: var(--bg-surface); }
+.qr-code-modules { fill: var(--text-body); }
+.multidevice-code { font-size: var(--text-xl); font-weight: 700; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.multidevice-devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.multidevice-devices li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.multidevice-preview { font-size: var(--text-xs); }
+.join-page { max-width: 480px; margin: 24px auto; display: grid; gap: 16px; }
+.join-page h1 { margin: 0; }
+@media (max-width: 480px) {
+  .multidevice-join { flex-direction: column; align-items: flex-start; }
+}
+.join-card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-surface); }
+.join-card label { display: grid; gap: 6px; }
+.join-card .recorder-consent { display: flex; }

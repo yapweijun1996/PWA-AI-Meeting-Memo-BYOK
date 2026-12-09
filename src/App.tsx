@@ -51,6 +51,7 @@ import { showToast, ToastLayer } from "./components/ToastLayer";
 import { LoadingPlaceholder } from "./components/LoadingPlaceholder";
 import { NewMeeting } from "./features/NewMeeting";
 import { Recorder, RecordingRecovery } from "./features/Recorder";
+import { JoinPage } from "./features/multidevice/JoinPage";
 import { findUnfinishedRecordings, type RecordingSession } from "./audio/recorder";
 import { MeetingWorkspace } from "./features/MeetingWorkspace";
 import { AgentResponseRecovery } from "./features/AgentResponseRecovery";
@@ -591,6 +592,8 @@ export default function App() {
           )}
           {route === "/settings" ? (
             <Settings />
+          ) : route.startsWith("/join") ? (
+            <JoinPage initialCode={route.match(/^\/join\/?(\d*)/)?.[1] ?? ""} onSaved={created} />
           ) : route.startsWith("/meetings/") ? (
             current && current.id === meetingRouteId ? (
               <MeetingWorkspace
