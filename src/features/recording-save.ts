@@ -2,6 +2,7 @@ import { createMeeting, type Meeting } from "../domain/model";
 import { saveMeeting, trackMeetingOperation, clearDeletedMeetingWriteFailure } from "../storage/repository";
 import { inspectAudio } from "../audio/files";
 import { attachLongAudio, checkCapacity, requestPersistence } from "../storage/long-audio-store";
+import { markTranscribeAfterSave } from "./recording-handoff";
 import { encodeLevels, type SourceActivity } from "../domain/source-activity";
 import { assembleRecordingParts, deleteRecording, extensionFor, recordingFileName, type AssembledRecording, type RecordingSession } from "../audio/recorder";
 
@@ -88,5 +89,6 @@ export async function saveRecordingAsMeeting(session: RecordingSession, fallback
   if (!saved) throw new Error("The recording could not be saved as a meeting.");
   // The meeting now owns its own copy of the audio; the recorder's chunks are no longer needed.
   await deleteRecording(session.id).catch(() => undefined);
+  markTranscribeAfterSave(saved.id);
   return saved;
 }

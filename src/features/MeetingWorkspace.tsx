@@ -74,6 +74,7 @@ import { requireVoiceAnalysisLocks, withVoiceAnalysisLock } from "../jobs/voice-
 import { analyzeExistingMeetingAcoustics, readAcousticOutcome, exportVoiceEvaluation, listCurrentAcousticEmbeddings } from "../jobs/acoustic-continuity";
 import { isValidExpectedSpeakerCount, MAX_EXPECTED_SPEAKERS, type AcousticEmbeddingRecord } from "../domain/acoustic-speaker";
 import { analyzeSingleRecordingVoices, singleRecordingFormat } from "../jobs/single-recording-voices";
+import { takeTranscribeAfterSave } from "./recording-handoff";
 import { assertRetainedChunkResults, getChunkedProgress, runChunkedSpeech } from "../jobs/chunked-runner";
 import { WavLmSpeakerEmbeddingProvider } from "../audio/speaker-embedding";
 import { Empty, Modal, Pill } from "../components/ui";
@@ -270,6 +271,12 @@ export function MeetingWorkspace({
     if (m.audio?.hash === measuredAudio.hash && !m.audio.chunked && m.audio.duration !== measuredAudio.duration)
       void persistQuietly({ ...m, audio: retainRecordingOverlap(m.audio, { ...m.audio, duration: measuredAudio.duration }) });
   }, [measuredAudio, confirmStage, locked, m]);
+
+  // A recording saved from the in-app recorder opens the transcription confirmation by itself.
+  useEffect(() => {
+    if (locked || confirmStage || !m.audio || m.segments.length > 0) return;
+    if (takeTranscribeAfterSave(m.id)) void prepareConfirmation("speech");
+  }, [m.id, m.audio, m.segments.length, locked, confirmStage]);
 
   useEffect(() => {
     const changed = () => setProcessing(isProcessingMeeting(m.id));

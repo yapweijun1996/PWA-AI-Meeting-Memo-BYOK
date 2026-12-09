@@ -12,6 +12,7 @@ Design: Pomelo project artifact "Memo 会议录音设计" (v0.1, 2026-12-09). Ow
 - `src/audio/webm-split.ts` cuts a WebM part into windows of whole clusters, so local voice analysis decodes about a minute at a time (also enables voice analysis for single WebM recordings).
 - Microphone + meeting tab recordings also keep per-input loudness every 0.25 s (`session.activity`, saved as `audio.sourceActivity`, bound to the recording hash, `src/domain/source-activity.ts`). The Speakers tab (Edit speakers) shows each speaker's share of microphone / meeting tab / unclear and offers "Fill in Me" when the microphone dominates; naming and confirmation stay with the person.
 - Stop assembles each part's chunks into a file, inserts a WebM Duration (Chrome writes none), and creates a meeting through the normal attach path (`src/features/recording-save.ts`). The recorder copy is deleted afterwards.
+- The saved meeting opens with the transcription confirmation already shown (`src/features/recording-handoff.ts`), so the person reviews the cost and confirms once. Nothing is charged before that confirmation. Near-live transcription during recording is still open (see TASK/design notes).
 - On start-up, a session still marked "recording" with no write for 5 s is offered for recovery: save as meeting, later, or discard (two-step confirm).
 
 ## Known limits
