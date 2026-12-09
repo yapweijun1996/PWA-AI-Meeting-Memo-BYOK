@@ -158,7 +158,7 @@ for (const width of [320, 390, 768]) {
     await page.goto(settings);
     await page.getByRole("tab", { name: "Appearance" }).click();
     await page.evaluate(() => window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true })));
-    await expect(page.locator(".topbar-install")).toBeVisible();
+    await expect(page.locator(".topbar-install")).toHaveCount(0);
     await page.getByLabel("Font size", { exact: true }).selectOption("xxlarge");
     const palette = page.getByLabel("Color palette", { exact: true });
     for (const choice of paletteChoices) {

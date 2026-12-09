@@ -21,7 +21,8 @@ const breadcrumbTitle = (page: Page) => page.locator(".topbar .breadcrumb strong
 
 async function showInstall(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true })));
-  await expect(page.locator(".topbar-install")).toBeVisible();
+  // Install lives in the sidebar only; the top bar never shows it.
+  await expect(page.locator(".topbar-install")).toHaveCount(0);
 }
 
 async function createMeeting(page: Page) {

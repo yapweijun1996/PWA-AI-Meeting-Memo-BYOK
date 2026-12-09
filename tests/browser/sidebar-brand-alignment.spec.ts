@@ -70,7 +70,7 @@ for (const viewport of viewports) {
   }
 }
 
-test("aligns the brand with the wrapped tablet topbar and an install action", async ({ page }) => {
+test("aligns the brand with the tablet topbar when install is offered", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.addInitScript(() => {
     localStorage.setItem("meeting-memo:font-size", "xxlarge");
@@ -79,10 +79,7 @@ test("aligns the brand with the wrapped tablet topbar and an install action", as
   await page.goto("./");
   await expect(page.locator("html")).toHaveAttribute("data-font-size", "xxlarge");
   await page.evaluate(() => window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true })));
-  await expect(page.locator(".topbar-install")).toBeVisible();
-  const row = (await page.locator(".topbar .breadcrumb").boundingBox())!;
-  const badge = (await page.locator(".topbar .privacy-top").boundingBox())!;
-  expect(badge.y).toBeGreaterThanOrEqual(row.y + row.height);
+  await expect(page.locator(".topbar-install")).toHaveCount(0);
   await expectDesktopAlignment(page);
 });
 
