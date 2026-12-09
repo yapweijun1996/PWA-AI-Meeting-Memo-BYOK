@@ -61,6 +61,7 @@ import {
 } from "./providers/credentials";
 import { PwaStatus } from "./pwa/status";
 import { isPomeloOsEmbedded } from "./pomelo/embed";
+import { getMemoOsBridge } from "./pomelo/os-bridge";
 import { useSidebarCollapsed } from "./features/useSidebarCollapsed";
 import { useUiLanguage } from "./ui-language";
 import { HelpModal } from "./features/HelpModal";
@@ -88,6 +89,15 @@ export default function App() {
   const currentRoute = useRef(route);
   currentRoute.current = route;
   const meetingRouteId = route.match(/^\/meetings\/([^/]+)/)?.[1];
+  const windowTitle = (current?.id === meetingRouteId && current?.title) || "Meeting Memo";
+  useEffect(() => {
+    if (!embedded) return;
+    let active = true;
+    void getMemoOsBridge().then((bridge) => {
+      if (active) return bridge?.setWindow({ title: windowTitle });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [embedded, windowTitle]);
   const [deletedMeetingId, setDeletedMeetingId] = useState<string>();
   const deletedWorkspace = !!current && current.id === meetingRouteId && current.id === deletedMeetingId;
   const [error, setError] = useState(getSettingsStorageError()),
