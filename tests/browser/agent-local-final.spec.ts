@@ -15,19 +15,19 @@ for (const provider of ["openai", "openrouter"] as const) for (const invalid of 
   await page.getByRole("region", { name: "Selective review progress", exact: true }).getByRole("button", { name: "Review generation plan", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("checkbox", { name: "Use selective transcript review (Pi, optional)", exact: true })).toBeChecked();
-  await expect(dialog).toContainText(provider === "openai" ? "OpenAI · api.openai.com" : "OpenRouter · openrouter.ai");
+  await expect(dialog).toContainText(provider === "openai" ? "Pomelo AI Gateway · OpenAI models" : "Pomelo AI Gateway · OpenRouter models");
   await expect(dialog).toContainText("100 of 100 requests recorded; 0 remaining");
   await expect(dialog).toContainText("Nothing is sent to a provider.");
   await expect(dialog.getByRole("checkbox", { name: /I understand|I reviewed/ })).toHaveCount(0);
-  await expect(dialog.getByText("Add your key in Settings first")).toHaveCount(0);
+  await expect(dialog.getByText("Sign in with Pomelo in Settings first")).toHaveCount(0);
   if (provider === "openrouter" && !invalid) {
     await dialog.getByRole("checkbox", { name: "Use selective transcript review (Pi, optional)", exact: true }).uncheck();
-    await expect(dialog).toContainText("OpenAI · api.openai.com");
+    await expect(dialog).toContainText("Pomelo AI Gateway · OpenAI models");
     await expect(dialog.getByRole("checkbox", { name: "I understand the selected data will be sent and may incur API charges.", exact: true })).not.toBeChecked();
     await expect(dialog.getByRole("button", { name: "Generate new notes", exact: true })).toBeDisabled();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.getByRole("region", { name: "Selective review progress", exact: true }).getByRole("button", { name: "Review generation plan", exact: true }).click();
-    await expect(dialog).toContainText("OpenRouter · openrouter.ai");
+    await expect(dialog).toContainText("Pomelo AI Gateway · OpenRouter models");
   }
   const recover = dialog.getByRole("button", { name: "Recover saved notes", exact: true });
   await expect(recover).toBeEnabled();

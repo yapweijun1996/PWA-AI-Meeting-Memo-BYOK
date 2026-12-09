@@ -239,7 +239,7 @@ test("sidebar blockers and registration failures stay local and confirmation rec
     await expect(controls.getByRole("status")).toBeEmpty();
     await expect(opener).toBeFocused();
   }
-  await page.getByRole("tab", { name: "API & models", exact: true }).click();
+  await page.getByRole("tab", { name: "AI & models", exact: true }).click();
   await expect(model).toHaveValue("synthetic-unsaved-model");
   await opener.click();
   await expect(controls.getByRole("status")).toHaveText("Save your settings before updating.");
@@ -883,7 +883,7 @@ test("confirmed deletion in another tab keeps an open transcript draft until the
 test("an acknowledged orphan receipt no longer blocks a confirmed update", async ({ page, context }) => {
   await setup(page);
   let request: Route | undefined;
-  await page.route("https://api.openai.com/v1/responses", route => { request = route; });
+  await page.route("https://gateway.pomelostem.com/v1/responses", route => { request = route; });
   await page.getByRole("button", { name: "Generate meeting notes", exact: true }).first().click();
   const confirmation = page.getByRole("dialog");
   await chooseStandardMemo(confirmation);

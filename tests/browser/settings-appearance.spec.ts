@@ -28,7 +28,7 @@ test("appearance preview reflects theme, palette and font while distinguishing s
 test("appearance groups distinguish language drafts from immediate settings", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(settings);
-  await page.getByLabel("OpenAI API key", { exact: true }).fill("test-key-not-real");
+  await page.getByLabel("Memo model ID", { exact: true }).fill("test-key-not-real");
   await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByRole("heading", { name: "Interface appearance" })).toBeVisible();
   const fields = page.locator(".appearance-fields").first();
@@ -42,7 +42,7 @@ test("appearance groups distinguish language drafts from immediate settings", as
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByLabel("OpenAI API 密钥", { exact: true })).toHaveValue("test-key-not-real");
+  await expect(page.getByLabel("笔记 模型 ID", { exact: true })).toHaveValue("test-key-not-real");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "外观" }).click();
   expect(await fields.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(1);
@@ -51,15 +51,15 @@ test("appearance groups distinguish language drafts from immediate settings", as
 
 test("font persists across reload and tabs without losing API drafts", async ({ page, context }) => {
   await page.goto(settings);
-  await page.getByLabel("OpenAI API key", { exact: true }).fill("test-key-not-real");
+  await page.getByLabel("Memo model ID", { exact: true }).fill("test-key-not-real");
   await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByText("Unsaved settings")).toBeVisible();
   const font = page.getByLabel("Font family");
   await font.selectOption("georgia");
   await expect(page.locator("html")).toHaveAttribute("data-font", "georgia");
   await expect(page.getByRole("status").filter({ hasText: "Font saved" })).toBeVisible();
-  await page.getByRole("tab", { name: "API & models" }).click();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue("test-key-not-real");
+  await page.getByRole("tab", { name: "AI & models" }).click();
+  await expect(page.getByLabel("Memo model ID", { exact: true })).toHaveValue("test-key-not-real");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("button", { name: "Saved on this device" })).toBeVisible();
   await page.reload();
@@ -71,13 +71,13 @@ test("font persists across reload and tabs without losing API drafts", async ({ 
   await expect(page.locator("html")).toHaveAttribute("data-font", "system");
   await other.getByRole("button", { name: "Restore default font" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-font", "default");
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue("test-key-not-real");
+  await expect(page.getByLabel("Memo model ID", { exact: true })).toHaveValue("test-key-not-real");
 });
 
 test("appearance supports keyboard, narrow screens and storage failure", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(settings);
-  const api = page.getByRole("tab", { name: "API & models" });
+  const api = page.getByRole("tab", { name: "AI & models" });
   await api.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "Appearance" })).toBeFocused();
@@ -95,22 +95,6 @@ test("appearance supports keyboard, narrow screens and storage failure", async (
   await expect(page.getByRole("alert")).toContainText("Could not save the font");
   await expect(page.locator("html")).toHaveAttribute("data-font", "default");
   await expect(page.getByLabel("Font family")).toHaveValue("default");
-});
-
-test("forgetting keys retains font and unsaved language changes", async ({ page }) => {
-  await page.goto(settings);
-  await page.getByLabel("OpenAI API key", { exact: true }).fill("test-key-not-real");
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await page.getByRole("tab", { name: "Appearance" }).click();
-  await page.getByLabel("Font family").selectOption("segoe");
-  await page.getByLabel("Display language / 显示语言").selectOption("zh-CN");
-  await page.getByRole("tab", { name: "API 与模型" }).click();
-  await page.getByRole("button", { name: "清除密钥" }).click();
-  await expect(page.getByLabel("OpenAI API 密钥", { exact: true })).toHaveValue("");
-  await expect(page.getByText("设置尚未保存")).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-font", "segoe");
-  await page.getByRole("tab", { name: "外观" }).click();
-  await expect(page.getByLabel("Display language / 显示语言")).toHaveValue("zh-CN");
 });
 
 test("font size persists and changes rendered typography", async ({ page }) => {
@@ -180,18 +164,18 @@ test("topbar language updates the clean settings form without making it dirty", 
 
 test("topbar language refreshes settings while preserving unsaved drafts", async ({ page }) => {
   await page.goto(settings);
-  await page.getByLabel("OpenAI API key", { exact: true }).fill("test-key-not-real");
+  await page.getByLabel("Memo model ID", { exact: true }).fill("test-key-not-real");
   await changeTopbarLanguage(page, "zh-CN");
   await expect(page.getByRole("heading", { name: /^设置/ })).toBeVisible();
-  await expect(page.getByLabel("OpenAI API 密钥", { exact: true })).toHaveValue("test-key-not-real");
+  await expect(page.getByLabel("笔记 模型 ID", { exact: true })).toHaveValue("test-key-not-real");
   await expect(page.getByText("设置尚未保存")).toBeVisible();
   await page.getByRole("tab", { name: "外观" }).click();
   await page.getByLabel("Display language / 显示语言").selectOption("en");
   await changeTopbarLanguage(page, "ms");
   await expect(page.locator("html")).toHaveAttribute("lang", "ms");
   await expect(page.getByLabel("Display language / 显示语言")).toHaveValue("en");
-  await page.getByRole("tab", { name: "API & models" }).click();
-  await expect(page.getByLabel("OpenAI API key", { exact: true })).toHaveValue("test-key-not-real");
+  await page.getByRole("tab", { name: "AI & models" }).click();
+  await expect(page.getByLabel("Memo model ID", { exact: true })).toHaveValue("test-key-not-real");
 });
 
 test("largest font size remains usable on a narrow screen", async ({ page }) => {

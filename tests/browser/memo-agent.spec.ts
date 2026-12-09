@@ -12,7 +12,7 @@ test("review completes request 100 and preserves every response beyond the old s
   test.setTimeout(120000);
   const fixture = await setup(page, 100);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     const turn = calls++;
     await stream(route, turn < 99 ? Array.from({ length: 1 }, (_, offset) => ({
       ...tool(`read-${turn}-${offset}`),
@@ -37,7 +37,6 @@ test("a large meeting can complete selective review without losing source eviden
   await page.context().route("https://**/*", route => route.abort());
   await page.addInitScript(() => { window.confirm = () => true; });
   await page.goto("./#/settings");
-  await page.getByLabel("OpenAI API key", { exact: true }).fill(key);
   await page.getByRole("button", { name: "Save settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Saved on this device", exact: true })).toBeVisible();
   await page.goto("./");
@@ -56,7 +55,7 @@ test("a large meeting can complete selective review without losing source eviden
   await expect(page.getByRole("heading", { name: "Large selective review (restored)", exact: true })).toBeVisible({ timeout: 30000 });
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     calls++;
     await stream(route, calls === 1 ? [tool()] : [memo(fixture.segments[0].id)]);
   });
@@ -93,7 +92,7 @@ test("opt-in review uses real Pi tools under CSP, preserves receipts and does no
   page.on("pageerror", (error) => errors.push(error.message));
   const fixture = await setup(page);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     const body = route.request().postDataJSON();
     expect(body.store).toBe(false);
@@ -150,7 +149,7 @@ test("unknown paid outcome stops, survives reload and requires reviewed authoriz
 }) => {
   const fixture = await setup(page);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     if (++calls === 1)
       await route.fulfill({
         status: 429,
@@ -222,7 +221,7 @@ test("quota failure retains an exportable response and local retry never repeats
   await rejectFirstResponseSave(page);
   const fixture = await setup(page);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     await stream(
       route,
@@ -278,7 +277,7 @@ test("an oversized Pi turn is compacted before the next receipt and keeps the or
 }) => {
   const fixture = await setup(page);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     expect(Buffer.byteLength(route.request().postData()!)).toBeLessThanOrEqual(REQUEST_CEILING);
     if (calls === 3) {
@@ -337,7 +336,7 @@ test("60 mocked Pi requests review a 12,000-passage meeting with bounded wire co
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
   let calls = 0;
   let compacted = 0;
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     const wire = route.request().postData()!;
     expect(Buffer.byteLength(wire)).toBeLessThanOrEqual(REQUEST_CEILING);
     if (wire.includes("Local context index")) compacted++;
@@ -376,7 +375,7 @@ test("Chinese selective confirmation captures the resolved memo language and rem
   const fixture = await setup(page);
   let calls = 0;
   await changeTopbarLanguage(page, "zh-CN");
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     const body = route.request().postDataJSON();
     expect(JSON.stringify(body)).toContain(
       "Write the notes in Simplified Chinese",
@@ -423,7 +422,7 @@ test("Stop waiting aborts the active Pi request and reload never resubmits it", 
   await setup(page);
   let calls = 0;
   let held: Route | undefined;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     held = route;
   });
@@ -451,7 +450,7 @@ test("local response recovery waits for a real cross-tab processing lock without
   await rejectFirstResponseSave(page);
   await setup(page);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async (route) => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
     calls++;
     await stream(route, [tool()]);
   });
@@ -531,7 +530,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const fixture = await setup(page, 2, "openrouter");
     let calls = 0;
-    await page.route("https://openrouter.ai/api/v1/chat/completions", async route => {
+    await page.route("https://gateway.pomelostem.com/v1/chat/completions", async route => {
       const body = route.request().postDataJSON();
       expect(body).toMatchObject({ model: "openai/gpt-6-luna", reasoning: { effort: "medium" }, provider: { only: ["openai"], order: ["openai"], allow_fallbacks: false, require_parameters: true } });
       const first = calls++ === 0;
@@ -571,7 +570,7 @@ for (const width of [390, 1440]) {
 test("failed OpenRouter route stops once and reload preserves the locked parameters", async ({ page }) => {
   await setup(page, 2, "openrouter");
   let calls = 0;
-  await page.route("https://openrouter.ai/api/v1/chat/completions", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/chat/completions", async route => {
     calls++;
     await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":{"message":"Synthetic unavailable route"}}' });
   });
@@ -594,7 +593,7 @@ test("an exhausted Pi review blocks generating request 101 after reload while or
   test.setTimeout(120000);
   await setup(page, 101);
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     const turn = calls++;
     await stream(route, [{ ...tool(`cap-${turn}`), arguments: JSON.stringify({ startIndex: turn, count: 1 }) }]);
   });
@@ -624,7 +623,7 @@ test("a response retained after leaving a meeting can be recovered from the libr
   const meetingUrl = page.url();
   let held: Route | undefined;
   let calls = 0;
-  await page.route("https://api.openai.com/v1/responses", route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", route => {
     calls++;
     held = route;
   });

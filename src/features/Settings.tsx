@@ -1,4 +1,4 @@
-import { Button, Field, Tabs, Tab } from "../components/controls";
+import { Button, Tabs, Tab } from "../components/controls";
 import { Masonry } from "../components/Masonry";
 import { Icon } from "../components/Icon";
 import type { MemoLanguagePreference } from "../domain/memo-language";
@@ -9,11 +9,9 @@ import {
   ExternalLink,
   KeyRound,
   LockKeyhole,
-  Trash2,
   HardDrive,
 } from "lucide-react";
 import {
-  getKey,
   getSpeechRate,
   getSpeechRateContext,
   getUiLanguage,
@@ -29,7 +27,7 @@ import {
   type Stage,
 } from "../providers/credentials";
 import { translateMessage } from "../ui-messages";
-import { KeyTestButton } from "./settings/KeyTestButton";
+import { PomeloAccount } from "./settings/PomeloAccount";
 import { SpeakerModelSettings } from "./SpeakerModelSettings";
 import { StorageMonitor } from "./StorageMonitor";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
@@ -37,9 +35,7 @@ export function Settings() {
   const [activeTab, setActiveTab] = useState<"api" | "appearance" | "storage" | "about">("api");
   const [displayLanguage, setDisplayLanguage] = useState(getUiLanguage());
   const observedLanguage = useRef(getUiLanguage());
-  const [openai, setOpenai] = useState(getKey("openai")),
-    [openrouter, setOpenrouter] = useState(getKey("openrouter")),
-    [speech, setSpeech] = useState(getSelection("speech")),
+  const [speech, setSpeech] = useState(getSelection("speech")),
     [memo, setMemo] = useState(getSelection("memo")),
     [memoLanguage, setMemoLanguage] = useState(getMemoLanguagePreference()),
     [speechRate, setSpeechRate] = useState(
@@ -59,7 +55,6 @@ export function Settings() {
     [notice, setNotice] = useState(""),
     [baseline, setBaseline] = useState(() =>
       JSON.stringify({
-        keys: { openai: getKey("openai"), openrouter: getKey("openrouter") },
         speech: getSelection("speech"),
         memo: getSelection("memo"),
         memoLanguage: getMemoLanguagePreference(),
@@ -73,7 +68,6 @@ export function Settings() {
     [usage, setUsage] = useState("Calculating…");
   const formDirty =
     JSON.stringify({
-      keys: { openai, openrouter },
       speech,
       memo,
       memoLanguage,
@@ -114,15 +108,6 @@ export function Settings() {
   }, []);
   useEffect(() => {
     const changed = () => {
-      const prior = JSON.parse(baseline) as {
-        keys: { openai: string; openrouter: string };
-      };
-      if (!getKey("openai"))
-        setOpenai((value) => (value === prior.keys.openai ? "" : value));
-      if (!getKey("openrouter"))
-        setOpenrouter((value) =>
-          value === prior.keys.openrouter ? "" : value,
-        );
       setSaveError(
         "Settings changed in another tab. Copy any unsaved changes, then reload before saving.",
       );
@@ -147,7 +132,7 @@ export function Settings() {
       }
       await saveSettings(
         {
-          keys: { openai: openai.trim(), openrouter: openrouter.trim() },
+          keys: { openai: "", openrouter: "" },
           speech: { ...speech, model: speech.model.trim() },
           memo: { ...memo, model: memo.model.trim() },
           memoLanguage,
@@ -167,7 +152,6 @@ export function Settings() {
       setRevision(getSettingsRevision());
       setBaseline(
         JSON.stringify({
-          keys: { openai: openai.trim(), openrouter: openrouter.trim() },
           speech: { ...speech, model: speech.model.trim() },
           memo: { ...memo, model: memo.model.trim() },
           memoLanguage,
@@ -178,8 +162,6 @@ export function Settings() {
           uiLanguage: savedLanguage,
         }),
       );
-      setOpenai(openai.trim());
-      setOpenrouter(openrouter.trim());
       setSpeech({ ...speech, model: speech.model.trim() });
       setMemo({ ...memo, model: memo.model.trim() });
       setRateSource(rateSource.trim());
@@ -190,39 +172,6 @@ export function Settings() {
         error instanceof Error
           ? error.message
           : "Could not save settings on this device.",
-      );
-      window.dispatchEvent(new Event("memo-settings-save-failed"));
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function forget() {
-    setSaving(true);
-    setSaveError("");
-    setSaved(false);
-    try {
-      await saveSettings(
-        {
-          keys: { openai: "", openrouter: "" },
-          speech: getSelection("speech"),
-          memo: getSelection("memo"),
-          memoLanguage: getMemoLanguagePreference(),
-          speechRate: getSpeechRate(),
-          speechRateContext: getSpeechRateContext(),
-          uiLanguage: getUiLanguage() === "ms" ? "en" : getUiLanguage() as "en" | "zh-CN",
-        },
-        revision,
-      );
-      setRevision(getSettingsRevision());
-      setBaseline(JSON.stringify({ ...JSON.parse(baseline), keys: { openai: "", openrouter: "" } }));
-      setOpenai("");
-      setOpenrouter("");
-      setNotice("Stored keys forgotten on this device.");
-    } catch (error) {
-      setSaveError(
-        error instanceof Error
-          ? error.message
-          : "Could not remove stored keys.",
       );
       window.dispatchEvent(new Event("memo-settings-save-failed"));
     } finally {
@@ -249,7 +198,7 @@ export function Settings() {
           <h1>
             {t("Settings", "设置")}<span className="heading-dot">.</span>
           </h1>
-          <p>{t("Personalize your workspace and connect your own keys.", "个性化工作区并连接您自己的密钥。")}</p>
+          <p>{t("Personalize your workspace and sign in with Pomelo.", "个性化工作区并使用 Pomelo 登录。")}</p>
         </div>
       </section>
       <Tabs className="settings-tabs" label={t("Settings sections", "设置分类")} onValueChange={name => {
@@ -258,7 +207,7 @@ export function Settings() {
       }}>
         {(["appearance", "api", "storage", "about"] as const).map(name => <Tab key={name} id={`settings-tab-${name}`} value={name}
           selected={activeTab === name} aria-controls={`settings-panel-${name}`}>
-          {name === "appearance" ? t("Appearance", "外观") : name === "api" ? t("API & models", "API 与模型") : name === "storage" ? t("Storage", "存储") : t("About", "关于")}
+          {name === "appearance" ? t("Appearance", "外观") : name === "api" ? t("AI & models", "AI 与模型") : name === "storage" ? t("Storage", "存储") : t("About", "关于")}
         </Tab>)}
       </Tabs>
       {formDirty && <p className="settings-dirty" role="status">{t("Unsaved settings", "设置尚未保存")}</p>}
@@ -281,88 +230,27 @@ export function Settings() {
             <Icon glyph={KeyRound} size="heading" />
           </span>
           <div>
-            <h2>{t("Your API connections", "您的 API 连接")}</h2>
+            <h2>{t("AI and models", "AI 与模型")}</h2>
             <p>
-              {t("Choose a provider and model for each step. Save settings to keep them on this device.", "为每个步骤选择服务商和模型。保存设置后会保留在此设备。")}
+              {t("AI runs through Pomelo and uses your company's AI credit. Choose a model for each step and save to keep it on this device.", "AI 经由 Pomelo 运行，使用公司的 AI 积分。为每个步骤选择模型，保存后会保留在此设备。")}
             </p>
           </div>
         </div>
         <div className="notice">
           <Icon glyph={LockKeyhole} size="control" />
           <span>
-            {t("Keys are stored unencrypted in this browser's IndexedDB. Other scripts on this shared website origin and anyone with access to this browser profile may be able to read them. Keys are not included in meeting backups or sent to GitHub.", "密钥以未加密方式存储在此浏览器的 IndexedDB 中。同一网站来源的其他脚本及能访问此浏览器配置的人可能读取密钥。密钥不会包含在会议备份中，也不会发送到 GitHub。")}
+            {t("Your Pomelo sign-in is kept in this browser's local storage and is never included in meeting backups. Meetings stay on this device; only what you confirm is sent to Pomelo.", "您的 Pomelo 登录信息保存在此浏览器的本地存储中，不会包含在会议备份里。会议保留在此设备，只有您确认的内容才会发送到 Pomelo。")}
           </span>
         </div>
-          <div className="connection">
-            <div className="connection-heading">
-              <span className="provider-icon">R</span>
-              <div>
-                <h3>OpenRouter</h3>
-                <p>{t("Access multiple transcription and language models", "访问多种转录和语言模型")}</p>
-              </div>
-              <a
-                href="https://openrouter.ai/settings/keys"
-                target="_blank"
-                rel="noreferrer"
-                aria-label={t("Open OpenRouter API keys", "打开 OpenRouter API 密钥页面")}
-              >
-                <Icon glyph={ExternalLink} size="inline" />
-              </a>
-            </div>
-            <Field label={t("OpenRouter API key", "OpenRouter API 密钥")}>
-              <input
-                type="password"
-                maxLength={4096}
-                disabled={saving}
-                autoComplete="off"
-                spellCheck={false}
-                value={openrouter}
-                onChange={(e) => setOpenrouter(e.target.value)}
-                placeholder={t("Enter your OpenRouter key", "输入 OpenRouter 密钥")}
-                aria-label={t("OpenRouter API key", "OpenRouter API 密钥")}
-              />
-            </Field>
-            <KeyTestButton provider="openrouter" value={openrouter} disabled={saving} t={t} />
-          </div>
-          <div className="connection">
-            <div className="connection-heading">
-              <span className="provider-icon mint">O</span>
-              <div>
-                <h3>OpenAI</h3>
-                <p>{t("Provider for meeting notes and optional transcription", "提供会议笔记，也可用于转录")}</p>
-              </div>
-              <a
-                href="https://platform.openai.com/api-keys"
-                target="_blank"
-                rel="noreferrer"
-                aria-label={t("Open OpenAI API keys", "打开 OpenAI API 密钥页面")}
-              >
-                <Icon glyph={ExternalLink} size="inline" />
-              </a>
-            </div>
-            <Field label={t("OpenAI API key", "OpenAI API 密钥")}>
-              <input
-                type="password"
-                maxLength={4096}
-                disabled={saving}
-                autoComplete="off"
-                spellCheck={false}
-                value={openai}
-                onChange={(e) => setOpenai(e.target.value)}
-                placeholder={t("Enter your OpenAI key", "输入 OpenAI 密钥")}
-                aria-label={t("OpenAI API key", "OpenAI API 密钥")}
-              />
-            </Field>
-            <KeyTestButton provider="openai" value={openai} disabled={saving} t={t} />
-          </div>
+          <PomeloAccount t={t} disabled={saving} />
           <div className="connection">
             <h3>{t("Recommended preset", "推荐预设")}</h3>
-            <p>{t("OpenRouter Scribe v2 for transcription and OpenAI GPT-6 Luna for notes. Each provider needs its own key. Model access is not guaranteed.", "使用 OpenRouter Scribe v2 转录，OpenAI GPT-6 Luna 生成笔记。两个服务各需一个密钥，不能保证模型可用。")}</p>
+            <p>{t("Scribe v2 for transcription and GPT-6 Luna for notes, both through Pomelo. Model access is not guaranteed.", "使用 Scribe v2 转录，GPT-6 Luna 生成笔记，均经由 Pomelo。不能保证模型可用。")}</p>
             <Button type="button" className="button secondary" disabled={saving} onClick={() => {
               setSpeech({ provider: "openrouter", model: defaultModel("openrouter", "speech") });
               setMemo({ provider: "openai", model: defaultModel("openai", "memo") });
             }}>{t("Use recommended preset", "使用推荐预设")}</Button>
-            <p className="small muted">{t("Selecting the preset does not validate keys or send a request. Save settings to keep it.", "选择预设不会验证密钥或发送请求。请保存设置。")}</p>
+            <p className="small muted">{t("Selecting the preset does not send a request. Save settings to keep it.", "选择预设不会发送请求。请保存设置。")}</p>
           </div>
           {(["speech", "memo"] as Stage[]).map((stage) => {
             const choice = stage === "speech" ? speech : memo;
@@ -385,8 +273,8 @@ export function Settings() {
                       });
                     }}
                   >
-                    <option value="openai">OpenAI</option>
-                    <option value="openrouter">OpenRouter</option>
+                    <option value="openai">{t("OpenAI models via Pomelo", "OpenAI 模型（经 Pomelo）")}</option>
+                    <option value="openrouter">{t("OpenRouter models via Pomelo", "OpenRouter 模型（经 Pomelo）")}</option>
                   </select>
                 </label>
                 <label>
@@ -480,19 +368,9 @@ export function Settings() {
               )}{" "}
               {saved && !formDirty ? t("Saved on this device", "已保存在此设备") : t("Save settings", "保存设置")}
             </Button>
-            <Button
-              type="button"
-              className="button ghost"
-              hidden={activeTab !== "api"}
-              onClick={() => void forget()}
-              disabled={saving}
-            >
-              <Icon glyph={Trash2} size="inline" />
-              {t("Forget keys", "清除密钥")}
-            </Button>
           </div>
           <p className="small muted">
-            {t("Saving settings does not test keys or incur a charge. Cloud requests are made only after you confirm a meeting operation.", "保存设置不会测试密钥或产生费用。只有确认会议操作后才会发送云端请求。")}
+            {t("Saving settings does not incur a charge. Cloud requests are made only after you confirm a meeting operation.", "保存设置不会产生费用。只有确认会议操作后才会发送云端请求。")}
           </p>
         </form>
       </section>
@@ -524,7 +402,7 @@ export function Settings() {
         <section className="settings-panel">
           <h2>{t("About this workspace", "关于此工作空间")}</h2>
           <p className="muted">
-            {t("Browser-first, offline review, and bring-your-own keys. Recordings larger than 24,000,000 bytes can be imported as local parts for supported MP3/MPEG and M4A/MP4 formats, up to 4 GiB. Larger files in other formats require conversion. Actual support depends on the device, browser, format and available storage. Each cloud transcription upload is limited to 25 MB; processing requires a connection and an open page. Live provider quality and physical-phone validation remain open.", "浏览器优先，支持离线审阅并使用自己的密钥。超过 24,000,000 字节的录音，支持的 MP3/MPEG 或 M4A/MP4 格式可在本地分块导入，最大 4 GiB；其他格式的大文件需要转换。实际支持范围受设备、浏览器、格式和可用存储影响。每次云端转录上传上限为 25 MB，处理时需要网络并保持页面打开。真实服务商质量和实体手机验证仍待完成。")}
+            {t("Browser-first, offline review, and AI billed to your company's Pomelo AI credit. Recordings larger than 24,000,000 bytes can be imported as local parts for supported MP3/MPEG and M4A/MP4 formats, up to 4 GiB. Larger files in other formats require conversion. Actual support depends on the device, browser, format and available storage. Each cloud transcription upload is limited to 25 MB; processing requires a connection and an open page. Live provider quality and physical-phone validation remain open.", "浏览器优先，支持离线审阅，AI 从公司的 Pomelo AI 积分扣费。超过 24,000,000 字节的录音，支持的 MP3/MPEG 或 M4A/MP4 格式可在本地分块导入，最大 4 GiB；其他格式的大文件需要转换。实际支持范围受设备、浏览器、格式和可用存储影响。每次云端转录上传上限为 25 MB，处理时需要网络并保持页面打开。真实服务商质量和实体手机验证仍待完成。")}
           </p>
           <a
             className="text-button"

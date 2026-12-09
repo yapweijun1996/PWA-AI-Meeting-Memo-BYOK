@@ -172,7 +172,7 @@ it("sends an OpenRouter Scribe request with diarization and a provider-specific 
   );
   expect(fetch).toHaveBeenCalledTimes(1);
   const [url, options] = fetch.mock.calls[0];
-  expect(url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
+  expect(url).toBe("https://gateway.pomelostem.com/v1/audio/transcriptions");
   expect(options.headers.Authorization).toBe("Bearer router-key");
   expect(JSON.parse(options.body.get("provider"))).toEqual({
     options: { elevenlabs: { diarize: true } },
@@ -347,7 +347,7 @@ it("sends OpenAI diarization with the documented response format and automatic c
     "meeting.mp3",
   );
   const [url, options] = fetch.mock.calls[0];
-  expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+  expect(url).toBe("https://gateway.pomelostem.com/v1/audio/transcriptions");
   expect(options.body.get("model")).toBe("gpt-4o-transcribe-diarize");
   expect(options.body.get("response_format")).toBe("diarized_json");
   expect(options.body.get("chunking_strategy")).toBe("auto");

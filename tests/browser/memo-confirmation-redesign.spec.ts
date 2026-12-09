@@ -1,6 +1,7 @@
 import {changeTopbarLanguage} from "./helpers/language";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { readFileSync } from "node:fs";
 import { sampleMeeting } from "../../src/domain/model";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -8,9 +9,9 @@ test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 async function prepare(page: Page, language: "en" | "zh-CN", withKey = true, model?: string) {
   await page.context().route("https://**/*", route => route.abort());
   await page.addInitScript(() => { window.confirm = () => true; });
+  if (!withKey) await page.addInitScript(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
   if (withKey) {
     await page.goto("./#/settings");
-    await page.getByLabel("OpenAI API key", { exact: true }).fill("synthetic-confirmation-only");
     if (model) await page.getByLabel("Memo model ID").fill(model);
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
     await expect(page.getByRole("button", { name: "Saved on this device", exact: true })).toBeVisible();
@@ -24,7 +25,7 @@ async function prepare(page: Page, language: "en" | "zh-CN", withKey = true, mod
   await expect(page.getByRole("heading", { name: meeting.title + " (restored)", exact: true })).toBeVisible();
   if (language === "zh-CN") await changeTopbarLanguage(page, "zh-CN");
   await page.getByRole("tab", { name: language === "zh-CN" ? /会议笔记/ : /Meeting notes/ }).click();
-  const connectKey = page.locator(".memo-review-panel").getByRole("link", { name: language === "zh-CN" ? "连接 API 密钥" : "Connect your API key", exact: true });
+  const connectKey = page.locator(".memo-review-panel").getByRole("link", { name: language === "zh-CN" ? "使用 Pomelo 登录" : "Sign in with Pomelo", exact: true });
   if (withKey) await expect(connectKey).toHaveCount(0);
   else await expect(connectKey).toBeVisible();
   await page.getByRole("button", { name: language === "zh-CN" ? "生成会议笔记" : "Generate meeting notes", exact: true }).click();
@@ -82,10 +83,10 @@ for (const language of ["en", "zh-CN"] as const) {
   });
 }
 
-test("missing provider key remains a blocker even after cost acknowledgment", async ({ page }) => {
+test("a missing Pomelo sign-in remains a blocker even after cost acknowledgment", async ({ page }) => {
   await prepare(page, "en", false);
   const dialog = page.getByRole("dialog", { name: "Generate new meeting notes" });
-  await expect(dialog).toContainText("Add your key in Settings first");
+  await expect(dialog).toContainText("Sign in with Pomelo in Settings first");
   await dialog.getByRole("checkbox", { name: "I understand the selected data will be sent and may incur API charges.", exact: true }).check();
   await expect(dialog.getByRole("button", { name: "Generate new notes", exact: true })).toBeDisabled();
 });
@@ -141,19 +142,15 @@ test("an open confirmation follows credential availability changed by another ta
   await dialog.getByRole("checkbox", { name: /I understand the selected data/ }).check();
   const generate = dialog.getByRole("button", { name: "Generate new notes", exact: true });
   await expect(generate).toBeDisabled();
+  // Signing in or out of Pomelo in another tab updates the open dialog through the storage event.
+  const signedIn = JSON.parse(readFileSync("tests/browser/helpers/pomelo-signed-in.json", "utf8")).origins[0].localStorage[0].value as string;
   const settings = await context.newPage();
   await settings.goto("./#/settings");
-  const field = settings.getByLabel("OpenAI API key", { exact: true });
-  async function saveFixture(value: string) {
-    await field.fill(value);
-    await settings.getByRole("button", { name: "Save settings", exact: true }).click();
-    await expect(settings.getByRole("button", { name: "Saved on this device", exact: true })).toBeVisible();
-  }
-  await saveFixture("synthetic-confirmation-only");
+  await settings.evaluate(value => localStorage.setItem("meeting-memo:pomelo-session-v1", value), signedIn);
   await expect(generate).toBeEnabled();
-  await saveFixture("");
+  await settings.evaluate(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
   await expect(generate).toBeDisabled();
-  await expect(dialog).toContainText("Add your key in Settings first");
+  await expect(dialog).toContainText("Sign in with Pomelo in Settings first");
   expect(providerPosts).toBe(0);
 });
 

@@ -76,6 +76,9 @@ try {
     const browser = await engine.launch();
     try {
       const page = await browser.newPage();
+      // Meeting Memo runs on Pomelo AI credit: start signed in to Pomelo with the synthetic test session.
+      const pomeloSession = JSON.parse(await readFile("tests/browser/helpers/pomelo-signed-in.json", "utf8")).origins[0].localStorage[0];
+      await page.addInitScript(({ name, value }) => { if (!localStorage.getItem(name)) localStorage.setItem(name, value); }, pomeloSession);
       await page.goto(url);
       await expect(
         page.locator('meta[name="pwa-test-release"]'),
@@ -103,10 +106,7 @@ try {
       // Mock in-page fetch so a worker-controlled WebKit page cannot bypass a route.
       // No real provider request is made during lifecycle verification.
       const hash = new URL(page.url()).hash;
-      await page.getByRole("link", { name: "Settings & API keys" }).click();
-      await page
-        .getByLabel("OpenAI API key", { exact: true })
-        .fill("synthetic-update-only");
+      await page.getByRole("link", { name: "Settings & account" }).click();
       await page.getByRole("button", { name: "Save settings" }).click();
       await expect(
         page.getByRole("button", { name: "Saved on this device" }),
@@ -114,7 +114,7 @@ try {
       await page.evaluate((value) => {
         const original = window.fetch.bind(window);
         window.fetch = (input, init) => {
-          if (String(input).startsWith("https://api.openai.com/")) {
+          if (String(input).startsWith("https://gateway.pomelostem.com/")) {
             return new Promise((_, reject) => {
               init.signal.addEventListener(
                 "abort",
@@ -182,7 +182,7 @@ try {
       await expect(page.getByRole("alert")).toContainText(
         "may have been charged",
       );
-      await page.getByRole("link", { name: "Settings & API keys" }).click();
+      await page.getByRole("link", { name: "Settings & account" }).click();
       await page.getByLabel("Memo model ID").fill("gpt-6.1-sol");
       await page
         .getByRole("button", { name: "Update now", exact: true })
@@ -249,10 +249,7 @@ try {
       await expect(
         page.getByText("Saved draft survives activation.", { exact: true }),
       ).toBeVisible();
-      await page.getByRole("link", { name: "Settings & API keys" }).click();
-      await expect(
-        page.getByLabel("OpenAI API key", { exact: true }),
-      ).toHaveValue("synthetic-update-only");
+      await page.getByRole("link", { name: "Settings & account" }).click();
       await expect(page.getByLabel("Memo model ID")).toHaveValue("gpt-6.1-sol");
       await page.evaluate((value) => {
         location.hash = value;
@@ -351,10 +348,7 @@ try {
       await expect(
         page.getByText("Saved draft survives activation.", { exact: true }),
       ).toBeVisible();
-      await page.getByRole("link", { name: "Settings & API keys" }).click();
-      await expect(
-        page.getByLabel("OpenAI API key", { exact: true }),
-      ).toHaveValue("synthetic-update-only");
+      await page.getByRole("link", { name: "Settings & account" }).click();
       await expect(page.getByLabel("Memo model ID")).toHaveValue("gpt-6.1-sol");
       await page.evaluate((value) => {
         location.hash = value;

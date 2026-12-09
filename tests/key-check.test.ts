@@ -28,7 +28,7 @@ test("only the free key endpoints are called and no body is sent", async () => {
   const request = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
   await checkProviderKey("openai", key, as(request));
   await checkProviderKey("openrouter", key, as(request));
-  expect(request.mock.calls.map(c => String(c[0]))).toEqual(["https://api.openai.com/v1/models", "https://openrouter.ai/api/v1/key"]);
+  expect(request.mock.calls.map(c => String(c[0]))).toEqual(["https://gateway.pomelostem.com/v1/models", "https://gateway.pomelostem.com/v1/models"]);
   for (const [, init] of request.mock.calls) expect(init?.body).toBeUndefined();
 });
 

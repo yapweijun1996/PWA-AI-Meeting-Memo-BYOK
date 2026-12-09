@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:4180",
+      "localStorage": [
+        {
+          "name": "meeting-memo:pomelo-session-v1",
+          "value": "{\"tokens\": {\"accessToken\": \"e2e-pomelo-token\", \"expiresAt\": 4102444800000}, \"account\": {\"sub\": \"e2e-user\", \"company_id\": \"e2e-company\", \"company_name\": \"E2E company\", \"role\": \"manager\", \"app_id\": \"meeting-memo\", \"scopes\": [\"pomelo.read\", \"pomelo.tickets.write\"], \"credit\": {\"balance_points\": 25000}, \"fetched_at\": 4102444800000}}"
+        }
+      ]
+    }
+  ]
+}

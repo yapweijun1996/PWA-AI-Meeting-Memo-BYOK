@@ -24,7 +24,7 @@ test("library and settings meet the automated accessibility checks", async ({
       })),
     })),
   ).toEqual([]);
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByRole("link", { name: "Settings & account" }).click();
   result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();

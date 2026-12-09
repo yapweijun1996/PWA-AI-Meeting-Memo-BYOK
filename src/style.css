@@ -2423,6 +2423,15 @@ details[open] > summary {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.pomelo-account-facts {
+  margin: 16px 0;
+}
+.pomelo-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .audio-player {
   position: fixed;
   bottom: 20px;

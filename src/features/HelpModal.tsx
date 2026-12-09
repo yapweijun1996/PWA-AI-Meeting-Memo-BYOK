@@ -10,7 +10,7 @@ export function HelpModal({ t, onClose, onExplore }: {
 }) {
   const steps = [
     [t("Bring your conversation", "添加会议内容"), t("Create a meeting and import a recording or transcript.", "创建会议并导入录音或转录。")],
-    [t("Review who said what", "审阅发言人和内容"), t("Connect your own keys in Settings. Speaker labels are anonymous until you confirm them.", "在设置中连接自己的密钥。说话人标签在您确认之前保持匿名。")],
+    [t("Review who said what", "审阅发言人和内容"), t("Sign in with Pomelo in Settings. Speaker labels are anonymous until you confirm them.", "在设置中使用 Pomelo 登录。说话人标签在您确认之前保持匿名。")],
     [t("Make your notes yours", "审阅您的笔记"), t("Review suggested decisions and actions against the source. Export a full backup to keep a separate copy.", "对照来源审阅建议的决定和行动，并导出完整备份以保留副本。")],
   ];
   return (

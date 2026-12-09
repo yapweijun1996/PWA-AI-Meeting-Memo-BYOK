@@ -7,7 +7,7 @@ const title = "Synthetic recovery rehearsal";
 const correction = "Preserve the local correction.";
 
 async function visibleBuild(page, release) {
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("tab", { name: "About", exact: true }).click();
   const label = await page.getByRole("tabpanel", { name: "About" }).getByText(/^Build /).innerText();
   const build = label.replace(/^Build /, "");
@@ -47,7 +47,7 @@ export async function installRecoveryInterceptor(context) {
     globalThis.fetch = (input, init) => {
       const target = new globalThis.URL(input?.url ?? String(input), globalThis.location.href);
       if (target.origin === globalThis.location.origin || target.protocol === "blob:") return original(input, init);
-      if (target.href === "https://api.openai.com/v1/responses" && init?.method === "POST") {
+      if (target.href === "https://gateway.pomelostem.com/v1/responses" && init?.method === "POST") {
         const count = Number(globalThis.sessionStorage.getItem("rehearsal-attempts")) || 0;
         globalThis.sessionStorage.setItem("rehearsal-attempts", String(count + 1));
       }

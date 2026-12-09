@@ -61,7 +61,7 @@ async function submit(page: Page, stage: "single" | "extraction" | "synthesis" =
   });
 
   const requests: Route[] = [];
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     expect(route.request().method()).toBe("POST");
     requests.push(route);
     if (requests.length > 1) await route.abort();
@@ -81,7 +81,7 @@ async function submit(page: Page, stage: "single" | "extraction" | "synthesis" =
     owner_speaker_id: null, due_date: null, due_original: key };
   const body = JSON.stringify({ id: "standard-response", status: "completed", echo: key, output: [
     { type: "message", content: [{ type: "output_text", text: JSON.stringify({ items: [item] }) }] },
-  ] }).replaceAll(key, "\\u0073" + key.slice(1));
+  ] }).replaceAll(key, "\\u" + key.charCodeAt(0).toString(16).padStart(4, "0") + key.slice(1));
   return { requests, respond: () => requests[0].fulfill({ status: 200, contentType: "application/json", body }) };
 }
 

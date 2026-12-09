@@ -1,4 +1,5 @@
 import { clientDraft, memoSpeakerLabel, templateInstruction } from "../domain/memo-templates";
+import { getPomeloToken } from "../pomelo/session";
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Message, Model } from "@earendil-works/pi-ai";
 import {
@@ -104,10 +105,8 @@ export async function runAgentMemo(
   const route = resolveAgentRoute(proposed);
   const readAgentAssistant = (record: string) => decodeAgentAssistant(record, route);
   key = key.trim();
-  if (!localOnly && !key.startsWith("sk-"))
-    throw new Error(
-      "Add the selected provider API key in Settings before Pi review. Sign-in tokens are not supported.",
-    );
+  if (!localOnly && !key)
+    throw new Error("Sign in with Pomelo in Settings before Pi review.");
   if (
     proposed.sourceRevision !== meeting.revision ||
     proposed.state === "completed"
@@ -708,7 +707,8 @@ export async function runAgentMemo(
             messages: [...messages, { role: "system", content: agentRequestInstruction(plan), timestamp: Date.now() }],
           }, {
             ...options,
-            apiKey: key,
+            // Read at send time so long reviews survive Pomelo token refreshes.
+            apiKey: getPomeloToken() || key,
             // Stable per-plan key so the provider can reuse the cached prompt prefix.
             sessionId: plan.id,
             maxRetries: 0,

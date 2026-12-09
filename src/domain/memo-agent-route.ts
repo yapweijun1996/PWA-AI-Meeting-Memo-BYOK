@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MEMO_AGENT_MODEL } from "./memo-agent-contract";
+import { gatewayUrl } from "../pomelo/config";
 
 /** Versioned, explicit routes. No price ranking or automatic model/provider fallback. */
 export const AGENT_ROUTE_PROFILES = {
@@ -7,7 +8,7 @@ export const AGENT_ROUTE_PROFILES = {
     provider: "openai",
     model: MEMO_AGENT_MODEL,
     api: "openai-responses",
-    endpoint: "https://api.openai.com/v1/responses",
+    endpoint: gatewayUrl("/responses"),
     upstream: null,
     contextWindowTokens: 1_050_000,
   },
@@ -15,7 +16,7 @@ export const AGENT_ROUTE_PROFILES = {
     provider: "openrouter",
     model: `openai/${MEMO_AGENT_MODEL}`,
     api: "openai-completions",
-    endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    endpoint: gatewayUrl("/chat/completions"),
     upstream: "openai",
     contextWindowTokens: 1_050_000,
   },

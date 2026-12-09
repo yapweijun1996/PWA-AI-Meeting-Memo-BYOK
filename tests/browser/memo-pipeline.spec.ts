@@ -35,7 +35,7 @@ test("Chinese long memo confirmation is readable and sends nothing before confir
     page.getByRole("heading", { name: fixture.title, exact: true }),
   ).toBeVisible();
   const hash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "Settings & API keys" }).click();
+  await page.getByRole("link", { name: "Settings & account" }).click();
   await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByLabel("Display language / 显示语言").selectOption("zh-CN");
   await page.getByRole("button", { name: "保存设置", exact: true }).click();
@@ -64,7 +64,7 @@ for (const {failOnce, wordLevel} of [{failOnce: false, wordLevel: true}, {failOn
   }) => {
     await context.route("https://**/*", (route) => route.abort());
     let count = 0;
-    await page.route("https://api.openai.com/v1/responses", async (route) => {
+    await page.route("https://gateway.pomelostem.com/v1/responses", async (route) => {
       if (route.request().method() === "OPTIONS") {
         await route.fulfill({
           status: 204,
@@ -153,10 +153,7 @@ for (const {failOnce, wordLevel} of [{failOnce: false, wordLevel: true}, {failOn
       page.getByRole("heading", { name: wordLevel ? `${fixture.title} (restored)` : fixture.title, exact: true }),
     ).toBeVisible();
     const hash = new URL(page.url()).hash;
-    await page.getByRole("link", { name: "Settings & API keys" }).click();
-    await page
-      .getByLabel("OpenAI API key", { exact: true })
-      .fill("synthetic-pipeline-only");
+    await page.getByRole("link", { name: "Settings & account" }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect(
       page.getByRole("button", { name: "Saved on this device" }),
@@ -184,7 +181,7 @@ for (const {failOnce, wordLevel} of [{failOnce: false, wordLevel: true}, {failOn
       const progress = page.getByLabel("Long memo progress");
       const panelBox = (await panel.boundingBox())!, progressBox = (await progress.boundingBox())!;
       expect(progressBox.y - panelBox.y - panelBox.height).toBeGreaterThanOrEqual(12);
-      await expect(panel.getByRole("link", { name: "Connect your API key", exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("link", { name: "Sign in with Pomelo", exact: true })).toHaveCount(0);
       expect(count).toBe(2);
       await page.setViewportSize({ width: 390, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -252,7 +249,7 @@ test("standard notes export the complete paid date quote from history after relo
   await setup(page);
   const quote = "after both teams approve ".repeat(9) + "in writing";
   let posts = 0;
-  await page.route("https://api.openai.com/v1/responses", async route => {
+  await page.route("https://gateway.pomelostem.com/v1/responses", async route => {
     posts++;
     const source = JSON.parse(route.request().postDataJSON().input).segments[0].id;
     const item = { type: "action", text: "Request approval.", owner_speaker_id: null,

@@ -43,8 +43,8 @@ for (const language of ["en", "zh-CN"] as const)
   }, info) => {
     const chinese = language === "zh-CN";
     const names = chinese
-      ? ["外观", "API 与模型", "存储", "关于"]
-      : ["Appearance", "API & models", "Storage", "About"];
+      ? ["外观", "AI 与模型", "存储", "关于"]
+      : ["Appearance", "AI & models", "Storage", "About"];
     for (const viewport of [
       { width: 1440, height: 900 },
       { width: 768, height: 1024 },
@@ -66,10 +66,10 @@ for (const language of ["en", "zh-CN"] as const)
       await page.reload();
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       const key = page.getByLabel(
-        chinese ? "OpenAI API 密钥" : "OpenAI API key",
+        chinese ? "笔记 模型 ID" : "Memo model ID",
         { exact: true },
       );
-      await key.fill("synthetic-unsaved-navigation-key");
+      await key.fill("synthetic-unsaved-navigation-model");
       for (const name of [names[2], names[3], names[0], names[1]]) {
         const tab = page.getByRole("tab", { name, exact: true });
         await tab.click();
@@ -101,7 +101,7 @@ for (const language of ["en", "zh-CN"] as const)
           );
         expect(fits).toBe(true);
       }
-      await expect(key).toHaveValue("synthetic-unsaved-navigation-key");
+      await expect(key).toHaveValue("synthetic-unsaved-navigation-model");
       await page.getByRole("tab", { name: names[1], exact: true }).focus();
       await page.keyboard.press("End");
       await expect(

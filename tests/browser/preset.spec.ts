@@ -42,7 +42,7 @@ test("recommended preset starts without a request and leaves saved custom settin
     .click();
   await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByLabel("Display language / 显示语言").selectOption("zh-CN");
-  await page.getByRole("tab", { name: "API 与模型" }).click();
+  await page.getByRole("tab", { name: "AI 与模型" }).click();
   await expect(page.getByRole("heading", { name: "费用估算" })).toBeVisible();
   await page.getByRole("button", { name: "保存设置" }).click();
   await expect(
@@ -88,7 +88,7 @@ test("recommended preset starts without a request and leaves saved custom settin
       .getByText("Existing transcript 123", { exact: true }),
   ).toBeVisible();
   const meetingHash = new URL(page.url()).hash;
-  await page.getByRole("link", { name: "设置与 API 密钥" }).click();
+  await page.getByRole("link", { name: "设置与账户" }).click();
   await page.getByRole("tab", { name: "外观" }).click();
   await page.getByLabel("Display language / 显示语言").selectOption("en");
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -115,7 +115,7 @@ test("records reported speech cost separately from the dated pre-send estimate",
   });
   await page.route("https://**/*", (route) => route.abort());
   await page.route(
-    "https://openrouter.ai/api/v1/audio/transcriptions",
+    "https://gateway.pomelostem.com/v1/audio/transcriptions",
     (route) =>
       route.fulfill({
         headers: { "Access-Control-Allow-Origin": "*" },
@@ -126,9 +126,6 @@ test("records reported speech cost separately from the dated pre-send estimate",
       }),
   );
   await page.goto("/PWA-AI-Meeting-Memo-BYOK/#/settings");
-  await page
-    .getByLabel("OpenRouter API key", { exact: true })
-    .fill("synthetic");
   await page.getByLabel("Speech rate · USD per minute").fill("0.12");
   await page
     .getByLabel("Pricing source URL")
