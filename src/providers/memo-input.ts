@@ -1,5 +1,6 @@
 import { memoSpeakerLabel } from "../domain/memo-templates";
 import type { Meeting } from "../domain/model";
+import { placeHighlights } from "../domain/highlights";
 
 export const MEMO_INPUT_MAX_CHARS = 80_000;
 export const MEMO_GROUP_MAX_SEGMENTS = 20;
@@ -42,6 +43,33 @@ function sameSpeakers(left: readonly string[], right: readonly string[]) {
     left.length === right.length &&
     left.every((speaker, i) => speaker === right[i])
   );
+}
+
+/** Seconds of slack around these segments' time range; a highlight farther out belongs to another window. */
+const HIGHLIGHT_EDGE_SECONDS = 5;
+
+/**
+ * Moments a participant flagged while recording, placed on the segment that contains each one (or the next one).
+ * Facts only: the model decides what they mean for the memo. Omitted when there are none.
+ */
+function recordingHighlights(m: Meeting, sourceKey: (segmentIndex: number) => string) {
+  const marks = m.audio?.highlights ?? [];
+  const timed = m.segments.filter((segment) => segment.start !== null);
+  if (!marks.length || !timed.length) return {};
+  const first = timed[0]!.start!;
+  const last = Math.max(...timed.map((segment) => segment.end ?? segment.start!));
+  const inside = marks.filter((at) => at >= first - HIGHLIGHT_EDGE_SECONDS && at <= last + HIGHLIGHT_EDGE_SECONDS);
+  const placed = placeHighlights(inside, m.segments);
+  const highlights = [...placed].flatMap(([index, times]) => times.map((at) => ({ at_seconds: at, segment: sourceKey(index) })))
+    .sort((a, b) => a.at_seconds - b.at_seconds);
+  return highlights.length
+    ? {
+        recording_highlights: {
+          about: "Moments a participant pressed Highlight while recording, placed on the segment spoken at (or just after) that moment.",
+          items: highlights,
+        },
+      }
+    : {};
 }
 
 function rejectInput() {
@@ -92,6 +120,7 @@ export function buildMemoInput(m: Meeting, limit: number = MEMO_INPUT_MAX_CHARS)
   }));
   const originalInput = JSON.stringify({
     ...meeting,
+    ...recordingHighlights(m, (index) => m.segments[index]!.id),
     segments: originalGroups,
   });
   if (originalInput.length <= limit)
@@ -159,8 +188,11 @@ export function buildMemoInput(m: Meeting, limit: number = MEMO_INPUT_MAX_CHARS)
     ]),
   ) as Record<string, readonly MemoSourceRef[]>;
 
+  const groupOfSegment = new Map<string, string>();
+  working.forEach((group, index) => group.sources.forEach((source) => groupOfSegment.set(source.id, `g${index}`)));
   const input = JSON.stringify({
     ...meeting,
+    ...recordingHighlights(m, (index) => groupOfSegment.get(m.segments[index]!.id)!),
     segments: groups,
   });
   if (input.length > limit) rejectInput();

@@ -356,3 +356,27 @@ it("rejects over-limit memo input before any network request", async () => {
   ).rejects.toThrow("80,000");
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("tells the model which segments were highlighted while recording, and says nothing when none were", () => {
+  const base = createMeeting({ title: "Highlights" });
+  const segments = [segment("Opening", [], 0, 10), segment("Budget approved", [], 12, 20), segment("Close", [], 21, 30)];
+  const audio = { name: "r.webm", type: "audio/webm", size: 10, duration: 30, hash: "a".repeat(64), present: true };
+  const plain = JSON.parse(buildMemoInput({ ...base, segments, audio }).input);
+  expect(plain.recording_highlights).toBeUndefined();
+  const flagged = JSON.parse(buildMemoInput({ ...base, segments, audio: { ...audio, highlights: [11, 25, 90] } }).input);
+  expect(flagged.recording_highlights.items).toEqual([
+    { at_seconds: 11, segment: segments[1]!.id },
+    { at_seconds: 25, segment: segments[2]!.id },
+  ]);
+});
+
+it("names the compact group that holds a highlighted segment", () => {
+  const base = createMeeting({ title: "Compact highlights" });
+  const segments = Array.from({ length: 60 }, (_, i) => segment(`Line ${i} ${"x".repeat(80)}`, [], i * 10, i * 10 + 9));
+  const audio = { name: "r.webm", type: "audio/webm", size: 10, duration: 600, hash: "b".repeat(64), present: true, highlights: [455] };
+  const built = buildMemoInput({ ...base, segments, audio }, 7_000);
+  expect(built.compact).toBe(true);
+  const parsed = JSON.parse(built.input);
+  const alias = parsed.recording_highlights.items[0].segment as string;
+  expect(built.aliases[alias]?.some((ref) => ref.id === segments[45]!.id)).toBe(true);
+});
