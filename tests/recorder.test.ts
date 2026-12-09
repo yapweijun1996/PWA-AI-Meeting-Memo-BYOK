@@ -1,0 +1,185 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MeetingRecorder,
+  assembleRecording,
+  deleteRecording,
+  extensionFor,
+  findUnfinishedRecordings,
+  pickMimeType,
+  recordingFileName,
+  withWebmDuration,
+} from "../src/audio/recorder";
+
+class FakeTrack extends EventTarget {
+  readyState: "live" | "ended" = "live";
+  muted = false;
+  stop() {
+    this.readyState = "ended";
+  }
+}
+class FakeStream {
+  constructor(private readonly audio: FakeTrack[] = [new FakeTrack()], private readonly video: FakeTrack[] = []) {}
+  getAudioTracks() {
+    return this.audio;
+  }
+  getVideoTracks() {
+    return this.video;
+  }
+  getTracks() {
+    return [...this.audio, ...this.video];
+  }
+}
+let lastRecorder: FakeRecorder | undefined;
+class FakeRecorder extends EventTarget {
+  static isTypeSupported = (type: string) => type.startsWith("audio/webm");
+  state: "inactive" | "recording" | "paused" = "inactive";
+  mimeType: string;
+  constructor(_stream: unknown, options: { mimeType?: string }) {
+    super();
+    this.mimeType = options.mimeType ?? "";
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- tests drive the instance the recorder created
+    lastRecorder = this;
+  }
+  start() {
+    this.state = "recording";
+  }
+  pause() {
+    this.state = "paused";
+  }
+  resume() {
+    this.state = "recording";
+  }
+  requestData() {}
+  emit(text: string) {
+    const event = new Event("dataavailable") as Event & { data: Blob };
+    event.data = new Blob([text], { type: "audio/webm" });
+    this.dispatchEvent(event);
+  }
+  stop() {
+    this.state = "inactive";
+    this.dispatchEvent(new Event("stop"));
+  }
+}
+class FakeNode {
+  connect() {}
+  disconnect() {}
+}
+class FakeAudioContext extends EventTarget {
+  state = "running";
+  createMediaStreamDestination() {
+    return { stream: new FakeStream() };
+  }
+  createAnalyser() {
+    return Object.assign(new FakeNode(), { fftSize: 0, getByteTimeDomainData: (b: Uint8Array) => b.fill(128) });
+  }
+  createMediaStreamSource() {
+    return new FakeNode();
+  }
+  async resume() {}
+  async close() {}
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 30));
+
+beforeEach(() => {
+  vi.stubGlobal("MediaRecorder", FakeRecorder);
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: vi.fn(async () => new FakeStream()),
+      getDisplayMedia: vi.fn(async () => new FakeStream([new FakeTrack()], [new FakeTrack()])),
+    },
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("recorder helpers", () => {
+  it("picks the first supported container and names the file by it", () => {
+    expect(pickMimeType((t) => t === "audio/mp4")).toBe("audio/mp4");
+    expect(pickMimeType(() => false)).toBe("");
+    expect(extensionFor("audio/mp4;codecs=mp4a.40.2")).toBe("m4a");
+    expect(extensionFor("audio/webm;codecs=opus")).toBe("webm");
+    expect(recordingFileName(new Date(2026, 11, 9, 14, 5).getTime(), "audio/webm")).toBe("recording-2026-12-09-1405.webm");
+  });
+});
+
+describe("MeetingRecorder", () => {
+  it("writes every chunk to IndexedDB so a crashed session can be recovered in order", async () => {
+    const recorder = await MeetingRecorder.start({ title: "Weekly", includeTab: false, onChange: () => undefined });
+    lastRecorder!.emit("aa");
+    lastRecorder!.emit("bb");
+    lastRecorder!.emit("cc");
+    await flush();
+    expect(recorder.status().bytes).toBe(6);
+    // Pretend the tab died: no stop(), and time passes beyond the staleness window.
+    const unfinished = await findUnfinishedRecordings(Date.now() + 10_000);
+    const session = unfinished.find((s) => s.id === recorder.id);
+    expect(session?.title).toBe("Weekly");
+    expect(session?.chunks).toBe(3);
+    const file = await assembleRecording(recorder.id);
+    expect(file.name.endsWith(".webm")).toBe(true);
+    expect(await file.text()).toBe("aabbcc");
+    await deleteRecording(recorder.id);
+    expect((await findUnfinishedRecordings(Date.now() + 10_000)).some((s) => s.id === recorder.id)).toBe(false);
+  });
+
+  it("is not reported as unfinished while it is still being written, nor after a clean stop", async () => {
+    const recorder = await MeetingRecorder.start({ title: "Live", includeTab: false, onChange: () => undefined });
+    lastRecorder!.emit("x");
+    await flush();
+    expect((await findUnfinishedRecordings()).some((s) => s.id === recorder.id)).toBe(false);
+    const stopped = await recorder.stop();
+    expect(stopped.status).toBe("stopped");
+    expect((await findUnfinishedRecordings(Date.now() + 10_000)).some((s) => s.id === recorder.id)).toBe(false);
+    await deleteRecording(recorder.id);
+  });
+
+  it("pauses and resumes without ending the recording, and keeps highlights", async () => {
+    const recorder = await MeetingRecorder.start({ title: "P", includeTab: false, onChange: () => undefined });
+    recorder.pause();
+    expect(recorder.status().state).toBe("paused");
+    recorder.resume();
+    recorder.mark();
+    expect(recorder.status().state).toBe("recording");
+    expect(recorder.status().events.map((e) => e.kind)).toEqual(["paused", "resumed"]);
+    expect(recorder.status().marks).toHaveLength(1);
+    await recorder.stop();
+    await deleteRecording(recorder.id);
+  });
+
+  it("records the meeting tab together with the microphone and refuses a share without audio", async () => {
+    const recorder = await MeetingRecorder.start({ title: "Online", includeTab: true, onChange: () => undefined });
+    expect(recorder.status().tabLive).toBe(true);
+    const saved = await recorder.stop();
+    expect(saved.sources).toEqual(["mic", "tab"]);
+    await deleteRecording(recorder.id);
+
+    (navigator.mediaDevices.getDisplayMedia as ReturnType<typeof vi.fn>).mockResolvedValueOnce(new FakeStream([], [new FakeTrack()]));
+    await expect(MeetingRecorder.start({ title: "No audio", includeTab: true, onChange: () => undefined })).rejects.toThrow(/tab audio/);
+  });
+});
+
+describe("withWebmDuration", () => {
+  it("adds a Duration to the Segment Info of a MediaRecorder header and leaves the rest intact", () => {
+    const ebml = [0x1a, 0x45, 0xdf, 0xa3, 0x80];
+    const segment = [0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    const infoBody = [0x2a, 0xd7, 0xb1, 0x83, 0x0f, 0x42, 0x40];
+    const info = [0x15, 0x49, 0xa9, 0x66, 0x80 | infoBody.length, ...infoBody];
+    const tail = [0x16, 0x54, 0xae, 0x6b, 0x80];
+    const out = withWebmDuration(new Uint8Array([...ebml, ...segment, ...info, ...tail]), 7090)!;
+    const infoAt = ebml.length + segment.length;
+    expect([...out.subarray(infoAt, infoAt + 4)]).toEqual([0x15, 0x49, 0xa9, 0x66]);
+    const view = new DataView(out.buffer, out.byteOffset);
+    expect(out[infoAt + 4]).toBe(0x01);
+    expect(view.getUint32(infoAt + 8)).toBe(infoBody.length + 11);
+    const body = infoAt + 12;
+    expect([...out.subarray(body, body + infoBody.length)]).toEqual(infoBody);
+    expect([...out.subarray(body + infoBody.length, body + infoBody.length + 3)]).toEqual([0x44, 0x89, 0x88]);
+    expect(view.getFloat64(body + infoBody.length + 3)).toBe(7090);
+    expect([...out.subarray(out.length - tail.length)]).toEqual(tail);
+    expect(withWebmDuration(out, 1)).toBeNull();
+    expect(withWebmDuration(new Uint8Array([1, 2, 3]), 1)).toBeNull();
+  });
+});

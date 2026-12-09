@@ -4632,3 +4632,147 @@ body:has(.audio-player) .toast-layer { bottom: calc(150px + env(safe-area-inset-
 .storage-parts dt, .storage-parts dd { margin: 0; }
 .storage-parts dd { font-variant-numeric: tabular-nums; }
 .overlap-notice { overflow-wrap: anywhere; }
+/* In-app recorder */
+.recorder-dialog .recorder-body {
+  display: grid;
+  gap: 14px;
+}
+.recorder-sources {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.recorder-sources legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.recorder-choice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+.recorder-choice:has(input:checked) {
+  border-color: var(--action-selected-border);
+  background: var(--action-selected-bg);
+}
+.recorder-choice.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.recorder-choice span {
+  display: grid;
+  gap: 2px;
+}
+.recorder-choice small {
+  color: var(--text-muted);
+}
+.recorder-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 600;
+}
+.recorder-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.recorder-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--status-danger);
+  animation: recorder-blink 1.4s infinite;
+}
+.recorder-dot.is-paused {
+  animation: none;
+  background: var(--text-muted);
+}
+@keyframes recorder-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recorder-dot {
+    animation: none;
+  }
+}
+.recorder-timer {
+  font-size: var(--text-display);
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.recorder-level {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.recorder-level span {
+  flex: 1;
+  min-height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transition: height 0.15s linear;
+}
+.recorder-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.recorder-facts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+.recorder-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.recorder-controls .button {
+  min-height: 48px;
+  justify-content: center;
+}
+.recorder-controls .button.recorder-stop {
+  background: var(--status-danger);
+  border-color: var(--status-danger);
+  color: var(--action-primary-text);
+}
+.recorder-controls .button.recorder-stop:hover {
+  background: var(--status-danger-text);
+}
+@media (max-width: 420px) {
+  .recorder-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .recorder-controls .recorder-stop {
+    grid-column: 1 / -1;
+  }
+}
+.page-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

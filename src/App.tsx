@@ -21,6 +21,7 @@ import {
   HardDrive,
   Leaf,
   Menu,
+  Mic,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -49,6 +50,8 @@ import { useBackToTopPosition } from "./components/useBackToTopPosition";
 import { showToast, ToastLayer } from "./components/ToastLayer";
 import { LoadingPlaceholder } from "./components/LoadingPlaceholder";
 import { NewMeeting } from "./features/NewMeeting";
+import { Recorder, RecordingRecovery } from "./features/Recorder";
+import { findUnfinishedRecordings, type RecordingSession } from "./audio/recorder";
 import { MeetingWorkspace } from "./features/MeetingWorkspace";
 import { AgentResponseRecovery } from "./features/AgentResponseRecovery";
 import { Settings } from "./features/Settings";
@@ -105,6 +108,8 @@ export default function App() {
     [filter, setFilter] = useState("all"),
     [sortBy, setSortBy] = useState<"recent" | "date" | "title">("recent"),
     [newOpen, setNewOpen] = useState(false),
+    [recorderOpen, setRecorderOpen] = useState(false),
+    [unfinishedRecording, setUnfinishedRecording] = useState<RecordingSession>(),
     [mobileNav, setMobileNav] = useState(false),
     [help, setHelp] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -275,6 +280,11 @@ export default function App() {
     addEventListener("beforeunload", guard);
     return () => removeEventListener("beforeunload", guard);
   }, []);
+  useEffect(() => {
+    let live = true;
+    findUnfinishedRecordings().then((found) => { if (live && found[0]) setUnfinishedRecording(found[0]); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   async function created(m: Meeting) {
     const pendingId = pendingAgentMeetingId();
     if (pendingId && pendingId !== unavailableRecoveryId) throw new Error("Save or export the unsaved review response before leaving this meeting.");
@@ -282,6 +292,7 @@ export default function App() {
     // An already-confirmed PWA update checks the open dialog as soon as this operation settles.
     flushSync(() => {
       setNewOpen(false);
+      setRecorderOpen(false);
       setLoading(true);
     });
     navigate(`/meetings/${m.id}`);
@@ -384,6 +395,10 @@ export default function App() {
           <Button data-tooltip={navTip(t("New meeting", "新建会议"))} onClick={() => setNewOpen(true)}>
             <Icon glyph={Plus} size="navigation" />
             <span className="nav-text">{t("New meeting", "新建会议")}</span>
+          </Button>
+          <Button data-tooltip={navTip(t("Record meeting", "录音"))} onClick={() => { setRecorderOpen(true); setMobileNav(false); }}>
+            <Icon glyph={Mic} size="navigation" />
+            <span className="nav-text">{t("Record meeting", "录音")}</span>
           </Button>
           <label className="nav-file" data-tooltip={navTip(t("Restore backup", "恢复备份"))}>
             <Icon glyph={Upload} size="navigation" />
@@ -607,15 +622,21 @@ export default function App() {
                   </h1>
                   <p>{t("Manage recordings, transcripts and notes.", "管理录音、转录与会议笔记。")}</p>
                 </div>
-                {hasMeetings && (
-                  <Button
-                    className="button primary"
-                    onClick={() => setNewOpen(true)}
-                  >
-                    <Icon glyph={Plus} size="control" />
-                    {t("New meeting", "新建会议")}
+                <div className="page-heading-actions">
+                  <Button className="button secondary" onClick={() => setRecorderOpen(true)}>
+                    <Icon glyph={Mic} size="control" />
+                    {t("Record meeting", "录音")}
                   </Button>
-                )}
+                  {hasMeetings && (
+                    <Button
+                      className="button primary"
+                      onClick={() => setNewOpen(true)}
+                    >
+                      <Icon glyph={Plus} size="control" />
+                      {t("New meeting", "新建会议")}
+                    </Button>
+                  )}
+                </div>
               </section>
               {hasMeetings && (
               <section className="stats" aria-label={t("Library summary", "会议库摘要")}>
@@ -819,6 +840,12 @@ export default function App() {
         >
           <Icon glyph={ArrowUp} size="control" />
         </Button>
+      )}
+      {recorderOpen && (
+        <Recorder onClose={() => setRecorderOpen(false)} onSaved={created} />
+      )}
+      {!recorderOpen && unfinishedRecording && (
+        <RecordingRecovery session={unfinishedRecording} onDone={() => setUnfinishedRecording(undefined)} onSaved={created} />
       )}
       {newOpen && (
         <NewMeeting
