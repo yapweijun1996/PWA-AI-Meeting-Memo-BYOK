@@ -6,7 +6,7 @@ RUN npm ci --ignore-scripts
 COPY . .
 # Each build gets a new id so the service worker offers the update.
 ARG BUILD_ID
-ENV VITE_BASE_PATH=/
+ENV VITE_BASE_PATH=/ VITE_POMELO_SIGNIN=1
 RUN VITE_BUILD_ID="${BUILD_ID:-cloud-run-$(date -u +%Y%m%d%H%M%S)}" npm run build \
  && node scripts/check-artifact.mjs
 
