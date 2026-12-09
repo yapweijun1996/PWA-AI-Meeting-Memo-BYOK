@@ -3,7 +3,7 @@
 // The app holds no provider keys. Every AI request carries the current Pomelo access token and is billed to the
 // signed-in company's Pomelo AI credit. OAuth tokens use origin storage; OS tokens stay in page memory.
 
-import { POMELO_APP_ID, POMELO_ISSUER, POMELO_MOCK, POMELO_SCOPES } from "./config";
+import { POMELO_APP_ID, POMELO_ISSUER, POMELO_MOCK, POMELO_SCOPES, POMELO_SIGNIN_OPEN } from "./config";
 import { isPomeloOsEmbedded } from "./embed";
 import { readOsAccessToken, type OsAccessToken } from "./os-bridge";
 export { POMELO_APP_ID, POMELO_GATEWAY, POMELO_ISSUER, POMELO_MOCK, gatewayUrl, pomeloTopUpUrl } from "./config";
@@ -101,6 +101,7 @@ async function authorizeUrl({ verifier, state }: PendingSignIn) {
 }
 
 export async function beginPomeloSignIn(): Promise<"started" | "popup-blocked"> {
+  if (!POMELO_SIGNIN_OPEN) throw new Error("Pomelo sign-in is opening soon.");
   if (POMELO_MOCK) {
     write({
       tokens: { accessToken: "pomelo-mock-token", expiresAt: Date.now() + 365 * 86_400_000 },

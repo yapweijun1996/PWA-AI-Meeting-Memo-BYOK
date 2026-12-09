@@ -3,6 +3,7 @@ import { ExternalLink, LogIn, LogOut } from "lucide-react";
 import { Button } from "../../components/controls";
 import { Icon } from "../../components/Icon";
 import { NEW_HOME } from "../../pwa/legacy-host";
+import { POMELO_SIGNIN_OPEN } from "../../pomelo/config";
 import {
   beginPomeloSignIn,
   getPomeloAccount,
@@ -61,6 +62,8 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
           try { await signOutPomelo(); } finally { setBusy(false); }
         }}><Icon glyph={LogOut} size="control" /> {t("Sign out", "退出登录")}</Button>
       </div>
+    </> : !POMELO_SIGNIN_OPEN ? <>
+      <p className="notice" role="status">{t("Pomelo sign-in is opening soon. Transcription and notes will work once you can sign in with your Pomelo STEM account.", "Pomelo 登录即将开通。开通后使用 Pomelo STEM 账户登录，即可转录和生成笔记。")}</p>
     </> : <>
       <Button type="button" className="button primary" disabled={disabled || busy} pending={busy} onClick={async () => {
         setBusy(true);
