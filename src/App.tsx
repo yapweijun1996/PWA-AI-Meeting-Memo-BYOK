@@ -41,6 +41,7 @@ import {
 } from "./storage/repository";
 import { cleanupIncompleteLongAudio } from "./storage/long-audio-store";
 import { readBackup } from "./storage/backup";
+import { isLegacyPagesHost, NEW_HOME } from "./pwa/legacy-host";
 import { restoreSpeakerAvatars, trackAvatarWrite } from "./storage/speaker-avatars";
 import { Brand, Empty, Pill } from "./components/ui";
 import { TooltipLayer } from "./components/TooltipLayer";
@@ -541,6 +542,14 @@ export default function App() {
             </div>
           )}
           <PwaStatus />
+          {isLegacyPagesHost(location.hostname) && (
+            <div className="notice sand" role="status">
+              <span>
+                {t("Meeting Memo has moved to memo.pomelostem.com and now uses Pomelo AI credit. Meetings saved here stay in this browser: open each meeting, export a meeting backup, then use Restore backup on the new site.", "Meeting Memo 已搬到 memo.pomelostem.com，并改用 Pomelo AI 积分。此处保存的会议仍在这个浏览器里：请打开每个会议导出会议备份，然后在新网站用“恢复备份”导入。")}
+              </span>
+              <a className="button secondary compact" href={NEW_HOME}>{t("Open the new site", "打开新网站")}</a>
+            </div>
+          )}
           {deletedWorkspace && (
             <div className="notice sand" role="status">
               <span>{t("This meeting was deleted in another tab. Copy any unsaved changes before leaving.", "此会议已在另一个标签页删除。离开前请复制未保存的更改。")}</span>
