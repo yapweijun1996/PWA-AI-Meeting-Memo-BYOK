@@ -171,8 +171,13 @@ describe("MeetingRecorder", () => {
   it("records the meeting tab together with the microphone and refuses a share without audio", async () => {
     const recorder = await MeetingRecorder.start({ title: "Online", includeTab: true, onChange: () => undefined });
     expect(recorder.status().tabLive).toBe(true);
+    await new Promise((r) => setTimeout(r, 700));
     const saved = await recorder.stop();
     expect(saved.sources).toEqual(["mic", "tab"]);
+    // Per-input loudness steps are kept for "me / others" evidence, one per 0.25 s of recorded time.
+    expect(saved.activity?.stepSeconds).toBe(0.25);
+    expect(saved.activity!.mic.length).toBeGreaterThanOrEqual(2);
+    expect(saved.activity!.mic.length).toBe(saved.activity!.tab.length);
     await deleteRecording(recorder.id);
 
     (navigator.mediaDevices.getDisplayMedia as ReturnType<typeof vi.fn>).mockResolvedValueOnce(new FakeStream([], [new FakeTrack()]));

@@ -4,6 +4,7 @@
 // (a microphone that iOS interrupted, a meeting tab on desktop) without splitting the file. Long recordings are
 // rotated into self-contained parts so every part fits one transcription request.
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { ACTIVITY_STEP_SECONDS, quantizeRms } from "../domain/source-activity";
 
 export type RecordingSource = "mic" | "tab";
 export type RecordingEvent = { at: number; kind: "paused" | "resumed" | "hidden" | "visible" | "mic-lost" | "mic-restored" | "tab-ended" };
@@ -21,6 +22,8 @@ export type RecordingSession = {
   activeMs: number;
   marks: number[];
   events: RecordingEvent[];
+  /** Per-input loudness while recording microphone plus meeting tab (see domain/source-activity). */
+  activity?: { stepSeconds: number; mic: number[]; tab: number[] };
   /** Self-contained files of one recording. Sessions from before parts existed have none: one part. */
   parts?: RecordingPart[];
 };
@@ -227,6 +230,10 @@ export class MeetingRecorder {
   private part = 0;
   private rotating: Promise<void> | null = null;
   private rotationTimer: ReturnType<typeof setInterval> | null = null;
+  private activityTimer: ReturnType<typeof setInterval> | null = null;
+  private micAnalyser: AnalyserNode | null = null;
+  private tabAnalyser: AnalyserNode | null = null;
+  private readonly sourceBuffer = new Uint8Array(2048);
   private writes: Promise<void> = Promise.resolve();
   private activeSince: number | null = null;
   /** Recorded time banked before the current unpaused stretch. */
@@ -278,7 +285,17 @@ export class MeetingRecorder {
       this.destination = destination;
       this.analyser = analyser;
       this.connectMic(this.micStream);
-      if (this.tabStream) context.createMediaStreamSource(this.tabStream).connect(analyser);
+      if (this.tabStream) {
+        const tabNode = context.createMediaStreamSource(this.tabStream);
+        tabNode.connect(analyser);
+        // Separate meters for each input give "which side was speaking" evidence without a second file.
+        this.tabAnalyser = context.createAnalyser();
+        this.tabAnalyser.fftSize = 2048;
+        tabNode.connect(this.tabAnalyser);
+        this.micAnalyser = context.createAnalyser();
+        this.micAnalyser.fftSize = 2048;
+        this.micNode?.connect(this.micAnalyser);
+      }
       await context.resume().catch(() => undefined);
       context.addEventListener("statechange", this.onVisibility);
       recordStream = destination.stream;
@@ -308,6 +325,7 @@ export class MeetingRecorder {
       marks: [],
       events: [],
       parts: [{ index: 0, startMs: 0 }],
+      ...(this.tabAnalyser ? { activity: { stepSeconds: ACTIVITY_STEP_SECONDS, mic: [], tab: [] } } : {}),
     };
     await (await db()).put("sessions", this.session);
     this.stream = recordStream;
@@ -316,6 +334,7 @@ export class MeetingRecorder {
     if (this.recorder.mimeType) this.session.mimeType = this.recorder.mimeType;
     this.activeSince = performance.now();
     this.rotationTimer = setInterval(() => void this.rotateIfDue(), 1000);
+    if (this.session.activity) this.activityTimer = setInterval(() => this.sampleActivity(), ACTIVITY_STEP_SECONDS * 1000);
     document.addEventListener("visibilitychange", this.onVisibility);
     await this.acquireWakeLock();
     this.onChange();
@@ -354,6 +373,27 @@ export class MeetingRecorder {
     this.onChange();
   }
 
+  private meter(analyser: AnalyserNode): number {
+    analyser.getByteTimeDomainData(this.sourceBuffer);
+    let sum = 0;
+    for (const v of this.sourceBuffer) sum += ((v - 128) / 128) ** 2;
+    return Math.sqrt(sum / this.sourceBuffer.length);
+  }
+
+  /** One step per ACTIVITY_STEP_SECONDS of recorded (unpaused) time, so steps line up with the recording. */
+  private sampleActivity() {
+    const activity = this.session.activity;
+    if (!activity || !this.micAnalyser || !this.tabAnalyser || this.recorder.state !== "recording") return;
+    const step = Math.floor(this.activeMs() / 1000 / activity.stepSeconds);
+    const mic = quantizeRms(this.meter(this.micAnalyser));
+    const tab = quantizeRms(this.meter(this.tabAnalyser));
+    // Timer jitter can skip or repeat a step; fill a gap with the current reading and never write backwards.
+    while (activity.mic.length <= step) {
+      activity.mic.push(mic);
+      activity.tab.push(tab);
+    }
+  }
+
   private async openMic() {
     return navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -370,6 +410,7 @@ export class MeetingRecorder {
     this.micNode?.disconnect();
     this.micNode = this.context.createMediaStreamSource(stream);
     this.micNode.connect(this.analyser);
+    if (this.micAnalyser) this.micNode.connect(this.micAnalyser);
   }
 
   /** iOS ends the microphone when the app is backgrounded; re-open it once the page is visible again. */
@@ -429,6 +470,9 @@ export class MeetingRecorder {
       marks: [...this.session.marks],
       events: [...this.session.events],
       parts: this.session.parts?.map((p) => ({ ...p })),
+      ...(this.session.activity
+        ? { activity: { ...this.session.activity, mic: [...this.session.activity.mic], tab: [...this.session.activity.tab] } }
+        : {}),
     };
     this.writes = this.writes.then(async () => {
       try {
@@ -504,6 +548,7 @@ export class MeetingRecorder {
     if (!this.stopped) {
       this.stopped = true;
       if (this.rotationTimer) clearInterval(this.rotationTimer);
+      if (this.activityTimer) clearInterval(this.activityTimer);
       await this.rotating;
       const done = new Promise<void>((resolve) => this.recorder.addEventListener("stop", () => resolve(), { once: true }));
       if (this.recorder.state !== "inactive") this.recorder.stop();

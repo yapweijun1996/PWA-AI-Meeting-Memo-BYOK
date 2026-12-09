@@ -6,6 +6,7 @@ import "./SpeakerPlayback.css";
 import "./SpeakerReview.css";
 import { SpeakerReviewToolbar } from "./speaker-review/SpeakerReviewToolbar";
 import { SpeakerReviewQueue } from "./speaker-review/SpeakerReviewQueue";
+import { SourceEvidence } from "./speaker-review/SourceEvidence";
 import { showToast } from "../components/ToastLayer";
 import { SpeakerAvatar, useSpeakerAvatars } from "../components/SpeakerAvatar";
 import { prepareAvatar, setSpeakerAvatar, trackAvatarWrite } from "../storage/speaker-avatars";
@@ -590,6 +591,7 @@ export function SpeakerReview({
               <label>{t("Display name", "显示名称")}<input aria-label={t(`Name for speaker ${index + 1}`, `\u7b2c ${index + 1} \u4f4d\u8bf4\u8bdd\u4eba\u7684\u59d3\u540d`)} data-speaker-input-id={speaker.id} onFocus={event => revealSpeakerName(event.currentTarget)} value={draft} maxLength={80} disabled={locked} data-unsaved-edit={draft !== speaker.name ? "true" : "false"} onChange={(event) => setDrafts((current) => ({ ...current, [speaker.id]: event.target.value }))} /></label>
               {saveErrors[speaker.id] && <p className="notice danger" role="alert">{saveErrors[speaker.id]}</p>}
               <p className="small muted">{t("Saving a name does not confirm it. Confirm only after reviewing the evidence.", "保存姓名不会确认身份。请审阅依据后再确认。")}</p>
+              <SourceEvidence meeting={meeting} speakerId={speaker.id} locked={locked} t={t} onUseMe={(name) => setDrafts((current) => ({ ...current, [speaker.id]: name }))} />
               <div className="speaker-card-actions"><Button className="button secondary compact" disabled={locked || !draft.trim() || draft === speaker.name} data-unsaved-edit={draft !== speaker.name ? "true" : "false"} onClick={() => void saveSpeaker(speaker.id, "save")}>{t("Save name", "保存姓名")}</Button>
                 <Button className="button primary compact" disabled={locked || !draft.trim()} onClick={() => void saveSpeaker(speaker.id, speaker.confirmed ? "toggle" : "confirm")}><Icon glyph={Check} size="compact" />{speaker.confirmed ? t("Leave unconfirmed", "取消姓名确认") : t("Confirm name", "确认姓名")}</Button>
                 <Button className="text-button" onClick={() => onMerge(speaker.id)} disabled={locked || meeting.speakers.length < 2}>{t("Merge\u2026", "\u5408\u5e76\u2026")}</Button></div>
