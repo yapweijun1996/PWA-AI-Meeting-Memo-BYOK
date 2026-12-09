@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, LogIn, LogOut } from "lucide-react";
 import { Button } from "../../components/controls";
 import { Icon } from "../../components/Icon";
+import { NEW_HOME } from "../../pwa/legacy-host";
 import {
   beginPomeloSignIn,
   getPomeloAccount,
@@ -32,6 +33,7 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
   const { signedIn, account } = usePomeloSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(getPomeloSignInError());
+  const [popupBlocked, setPopupBlocked] = useState(false);
   useEffect(() => { if (signedIn) void refreshPomeloAccount(); }, [signedIn]);
   return <div className="connection pomelo-account">
     <div className="connection-heading">
@@ -63,10 +65,15 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
       <Button type="button" className="button primary" disabled={disabled || busy} pending={busy} onClick={async () => {
         setBusy(true);
         setError("");
-        try { await beginPomeloSignIn(); }
+        try { setPopupBlocked(await beginPomeloSignIn() === "popup-blocked"); }
         catch (e) { setError(e instanceof Error ? e.message : t("Pomelo sign-in failed.", "Pomelo 登录失败。")); }
         finally { setBusy(false); }
       }}><Icon glyph={LogIn} size="control" /> {t("Sign in with Pomelo", "使用 Pomelo 登录")}</Button>
+      {popupBlocked && <p role="status">
+        <a href={`${NEW_HOME}#/settings`} target="_blank" rel="noopener noreferrer" className="text-button">
+          {t("Open sign-in in a new window", "在新窗口登录")} <Icon glyph={ExternalLink} size="inline" />
+        </a>
+      </p>}
       <p className="small muted">{t("Sign in with your Pomelo STEM account. Your company must have Meeting Memo enabled.", "使用 Pomelo STEM 账户登录。您的公司需要已启用 Meeting Memo。")}</p>
     </>}
     {error && <p className="notice danger" role="alert">{error}</p>}

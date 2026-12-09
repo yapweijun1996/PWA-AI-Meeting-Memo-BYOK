@@ -28,6 +28,7 @@ import {
 } from "../providers/credentials";
 import { translateMessage } from "../ui-messages";
 import { PomeloAccount } from "./settings/PomeloAccount";
+import { isPomeloOsEmbedded } from "../pomelo/embed";
 import { SpeakerModelSettings } from "./SpeakerModelSettings";
 import { StorageMonitor } from "./StorageMonitor";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
@@ -239,7 +240,9 @@ export function Settings() {
         <div className="notice">
           <Icon glyph={LockKeyhole} size="control" />
           <span>
-            {t("Your Pomelo sign-in is kept in this browser's local storage and is never included in meeting backups. Meetings stay on this device; only what you confirm is sent to Pomelo.", "您的 Pomelo 登录信息保存在此浏览器的本地存储中，不会包含在会议备份里。会议保留在此设备，只有您确认的内容才会发送到 Pomelo。")}
+            {isPomeloOsEmbedded()
+              ? t("Pomelo OS access tokens stay in this window. Popup sign-in uses this browser's local storage. Meeting backups never include sign-in information.", "Pomelo OS 的访问令牌只保留在此窗口。弹窗登录使用浏览器的本地存储。会议备份不包含登录信息。")
+              : t("Your Pomelo sign-in is kept in this browser's local storage and is never included in meeting backups. Meetings stay on this device; only what you confirm is sent to Pomelo.", "您的 Pomelo 登录信息保存在此浏览器的本地存储中，不会包含在会议备份里。会议保留在此设备，只有您确认的内容才会发送到 Pomelo。")}
           </span>
         </div>
           <PomeloAccount t={t} disabled={saving} />

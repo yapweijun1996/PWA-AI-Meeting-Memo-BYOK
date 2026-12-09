@@ -1,9 +1,11 @@
 // Sign-in with Pomelo and the Pomelo AI credit (Pomelo App Contract v1).
 // Port of @pomelo/app-sdk auth for this app: OAuth 2.1 authorization code + PKCE S256, public client "meeting-memo".
 // The app holds no provider keys. Every AI request carries the current Pomelo access token and is billed to the
-// signed-in company's Pomelo AI credit. Tokens live in this app's own origin storage, never in meeting backups.
+// signed-in company's Pomelo AI credit. OAuth tokens use origin storage; OS tokens stay in page memory.
 
 import { POMELO_APP_ID, POMELO_ISSUER, POMELO_MOCK, POMELO_SCOPES } from "./config";
+import { isPomeloOsEmbedded } from "./embed";
+import { readOsAccessToken, type OsAccessToken } from "./os-bridge";
 export { POMELO_APP_ID, POMELO_GATEWAY, POMELO_ISSUER, POMELO_MOCK, gatewayUrl, pomeloTopUpUrl } from "./config";
 
 export type PomeloAccount = {
@@ -18,9 +20,11 @@ export type PomeloAccount = {
   fetched_at?: number;
 };
 type Tokens = { accessToken: string; refreshToken?: string; expiresAt: number };
-type Stored = { tokens?: Tokens; account?: PomeloAccount | null; pending?: { verifier: string; state: string } };
+type PendingSignIn = { verifier: string; state: string };
+type Stored = { tokens?: Tokens; account?: PomeloAccount | null; pending?: PendingSignIn };
 
 const STORAGE_KEY = "meeting-memo:pomelo-session-v1";
+const POPUP_KEY = "meeting-memo:pomelo-popup-pkce-v1";
 const resource = `${POMELO_ISSUER}/apps/${POMELO_APP_ID}`;
 const REFRESH_MARGIN_MS = 120_000;
 
@@ -36,6 +40,8 @@ const write = (value: Stored) => {
   notify();
 };
 let memory: Stored = read();
+let osSession: { tokens: OsAccessToken; account?: PomeloAccount } | undefined;
+let signedOutOfOs = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshing: Promise<void> | undefined;
 
@@ -62,12 +68,12 @@ export const pomeloRedirectUri = () => `${location.origin}${import.meta.env.BASE
 
 /** Current access token, or "" when signed out or expired. Synchronous so request code can read it at send time. */
 export function getPomeloToken(): string {
-  const tokens = memory.tokens;
+  const tokens = (osSession ?? memory).tokens;
   if (!tokens || tokens.expiresAt <= Date.now()) return "";
   return tokens.accessToken;
 }
-export const isPomeloSignedIn = () => !!memory.tokens;
-export const getPomeloAccount = () => memory.account ?? null;
+export const isPomeloSignedIn = () => isPomeloOsEmbedded() ? !!getPomeloToken() : !!memory.tokens;
+export const getPomeloAccount = () => (osSession ?? memory).account ?? null;
 
 /**
  * Authorization header value for a gateway request. Reads the freshest Pomelo token at send time, so a long job
@@ -79,17 +85,7 @@ export function pomeloBearer(fallback = ""): string {
   return `Bearer ${token}`;
 }
 
-export async function beginPomeloSignIn() {
-  if (POMELO_MOCK) {
-    write({
-      tokens: { accessToken: "pomelo-mock-token", expiresAt: Date.now() + 365 * 86_400_000 },
-      account: { sub: "mock-user", company_id: "mock-company", company_name: "Mock company", role: "manager", app_id: POMELO_APP_ID, scopes: POMELO_SCOPES, credit: { balance_points: 25_000 } },
-    });
-    return;
-  }
-  const verifier = randomString();
-  const state = randomString(16);
-  write({ ...memory, pending: { verifier, state } });
+async function authorizeUrl({ verifier, state }: PendingSignIn) {
   const url = new URL(`${POMELO_ISSUER}/oauth/authorize`);
   url.search = new URLSearchParams({
     response_type: "code",
@@ -101,7 +97,41 @@ export async function beginPomeloSignIn() {
     code_challenge_method: "S256",
     resource,
   }).toString();
-  location.assign(url.toString());
+  return url.toString();
+}
+
+export async function beginPomeloSignIn(): Promise<"started" | "popup-blocked"> {
+  if (POMELO_MOCK) {
+    write({
+      tokens: { accessToken: "pomelo-mock-token", expiresAt: Date.now() + 365 * 86_400_000 },
+      account: { sub: "mock-user", company_id: "mock-company", company_name: "Mock company", role: "manager", app_id: POMELO_APP_ID, scopes: POMELO_SCOPES, credit: { balance_points: 25_000 } },
+    });
+    return "started";
+  }
+  const pending = { verifier: randomString(), state: randomString(16) };
+  if (isPomeloOsEmbedded()) {
+    if (getPomeloToken()) return "started";
+    // Startup checks the bridge and stored session before the button is shown. Reserve a window
+    // during the click, while user activation is available, before computing the PKCE challenge.
+    const popup = window.open("", "_blank", "popup,width=480,height=650");
+    try {
+      if (signedOutOfOs && await restoreOsSession()) {
+        popup?.close();
+        return "started";
+      }
+      if (!popup) return "popup-blocked";
+      popup.sessionStorage.setItem(POPUP_KEY, JSON.stringify(pending));
+      popup.opener = null;
+      popup.location.replace(await authorizeUrl(pending));
+    } catch (error) {
+      popup?.close();
+      throw error;
+    }
+  } else {
+    write({ ...memory, pending });
+    location.assign(await authorizeUrl(pending));
+  }
+  return "started";
 }
 
 async function tokenRequest(body: Record<string, string>) {
@@ -124,25 +154,29 @@ async function tokenRequest(body: Record<string, string>) {
     refreshToken: typeof json.refresh_token === "string" ? json.refresh_token : memory.tokens?.refreshToken,
     expiresAt: Date.now() + expiresIn * 1000,
   };
-  write({ tokens, account: memory.account ?? null });
+  write({ tokens, account: body.grant_type === "refresh_token" ? memory.account : null });
   scheduleRefresh();
 }
 
-/** Finish sign-in when Pomelo redirected back with ?code=…&state=…; strips the query either way. */
+/** Finish a redirect, strip the OAuth query, and report whether this is a completed popup. */
 async function completeFromUrl(): Promise<boolean> {
   const url = new URL(location.href);
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
   const state = url.searchParams.get("state");
   if (!code && !error) return false;
-  const pending = memory.pending;
+  let popupPending: PendingSignIn | undefined;
+  try { popupPending = JSON.parse(sessionStorage.getItem(POPUP_KEY) ?? "null") ?? undefined; }
+  catch { /* The ordinary redirect uses origin storage. */ }
+  const pending = popupPending ?? memory.pending;
   ["code", "state", "error", "error_description", "iss"].forEach((k) => url.searchParams.delete(k));
   history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  write({ tokens: memory.tokens, account: memory.account });
+  if (popupPending) sessionStorage.removeItem(POPUP_KEY);
+  else write({ tokens: memory.tokens, account: memory.account });
   if (error) throw new Error(error === "access_denied" ? "Pomelo sign-in was cancelled or this app is not enabled for your company." : `Pomelo sign-in failed: ${error}.`);
   if (!pending || pending.state !== state) throw new Error("Pomelo sign-in could not be verified. Sign in again.");
   await tokenRequest({ grant_type: "authorization_code", code: code!, redirect_uri: pomeloRedirectUri(), code_verifier: pending.verifier });
-  return true;
+  return !!popupPending;
 }
 
 async function refresh() {
@@ -160,34 +194,91 @@ async function refresh() {
 
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
+  if (osSession) {
+    const wait = Math.max(0, osSession.tokens.expiresAt - Date.now());
+    refreshTimer = setTimeout(() => void renewOsSession(), Math.min(wait, 2_147_483_647));
+    return;
+  }
   const tokens = memory.tokens;
   if (!tokens?.refreshToken || POMELO_MOCK) return;
   const wait = Math.max(0, tokens.expiresAt - Date.now() - REFRESH_MARGIN_MS);
   refreshTimer = setTimeout(() => void refresh(), wait);
 }
 
+function activateOsSession(tokens: OsAccessToken) {
+  osSession = { tokens };
+  signedOutOfOs = false;
+  scheduleRefresh();
+  notify();
+}
+
+async function restoreOsSession(): Promise<boolean> {
+  const tokens = await readOsAccessToken();
+  if (tokens) {
+    activateOsSession(tokens);
+    return true;
+  }
+  await resumeStoredSession();
+  return !!getPomeloToken();
+}
+
+async function resumeStoredSession() {
+  memory = read();
+  if (memory.tokens && memory.tokens.expiresAt - Date.now() < REFRESH_MARGIN_MS) await refresh();
+  if (getPomeloToken()) signedOutOfOs = false;
+  scheduleRefresh();
+  notify();
+}
+
+async function renewOsSession() {
+  const previous = osSession;
+  if (!previous || previous.tokens.expiresAt > Date.now()) return;
+  const tokens = await readOsAccessToken();
+  if (osSession !== previous) return;
+  if (tokens) {
+    activateOsSession(tokens);
+    if (previous.account) void refreshPomeloAccount();
+    return;
+  }
+  osSession = undefined;
+  await resumeStoredSession();
+}
+
 const ACCOUNT_MAX_AGE_MS = 60_000;
 /** Read the signed-in person, company and AI credit balance; a reading younger than a minute is reused. */
 export async function refreshPomeloAccount(force = false): Promise<PomeloAccount | null> {
-  if (POMELO_MOCK) return memory.account ?? null;
-  if (!force && memory.account?.fetched_at && Date.now() - memory.account.fetched_at < ACCOUNT_MAX_AGE_MS) return memory.account;
+  if (POMELO_MOCK) return getPomeloAccount();
+  const session = osSession;
+  const cached = getPomeloAccount();
+  if (!force && cached?.fetched_at && Date.now() - cached.fetched_at < ACCOUNT_MAX_AGE_MS) return cached;
   const token = getPomeloToken();
   if (!token) return null;
   try {
     const response = await fetch(`${POMELO_ISSUER}/apps/api/v1/me`, { headers: { Authorization: `Bearer ${token}` }, credentials: "omit", cache: "no-store" });
-    if (response.status === 401) { await refresh(); return memory.account ?? null; }
-    if (!response.ok) return memory.account ?? null;
+    if (response.status === 401 && !session && token === getPomeloToken()) await refresh();
+    if (!response.ok) return getPomeloAccount();
     const account = { ...((await response.json()) as PomeloAccount), fetched_at: Date.now() };
-    write({ ...memory, account });
+    if (session !== osSession || token !== getPomeloToken()) return getPomeloAccount();
+    if (session) {
+      session.account = account;
+      notify();
+    } else write({ ...memory, account });
     return account;
   } catch {
-    return memory.account ?? null;
+    return getPomeloAccount();
   }
 }
 
 export async function signOutPomelo() {
-  const refreshToken = memory.tokens?.refreshToken;
   clearTimeout(refreshTimer);
+  if (osSession) {
+    osSession = undefined;
+    signedOutOfOs = true;
+    memory = {};
+    notify();
+    return;
+  }
+  const refreshToken = memory.tokens?.refreshToken;
   write({});
   if (refreshToken && !POMELO_MOCK)
     await fetch(`${POMELO_ISSUER}/oauth/revoke`, {
@@ -203,18 +294,30 @@ let signInError = "";
 export const getPomeloSignInError = () => signInError;
 export async function initializePomeloSession(): Promise<string> {
   let error = "";
-  try { await completeFromUrl(); } catch (e) { error = e instanceof Error ? e.message : "Pomelo sign-in failed."; }
+  if (isPomeloOsEmbedded()) await restoreOsSession();
+  else {
+    try {
+      if (await completeFromUrl()) {
+        window.close();
+        return "";
+      }
+    } catch (e) { error = e instanceof Error ? e.message : "Pomelo sign-in failed."; }
+    if (memory.tokens && memory.tokens.expiresAt - Date.now() < REFRESH_MARGIN_MS) await refresh();
+    scheduleRefresh();
+  }
   signInError = error;
-  if (memory.tokens && memory.tokens.expiresAt - Date.now() < REFRESH_MARGIN_MS) await refresh();
-  scheduleRefresh();
   if (typeof document !== "undefined")
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && memory.tokens && memory.tokens.expiresAt - Date.now() < REFRESH_MARGIN_MS) void refresh();
+      if (document.visibilityState !== "visible") return;
+      if (osSession) void renewOsSession();
+      else if (memory.tokens && memory.tokens.expiresAt - Date.now() < REFRESH_MARGIN_MS) void refresh();
     });
   if (typeof window !== "undefined")
     window.addEventListener("storage", (event) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return;
+      if (osSession) return;
       memory = read();
+      if (memory.tokens) signedOutOfOs = false;
       scheduleRefresh();
       notify();
     });
