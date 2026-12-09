@@ -2,12 +2,20 @@ import { createMeeting, type Meeting } from "../domain/model";
 import { saveMeeting, trackMeetingOperation, clearDeletedMeetingWriteFailure } from "../storage/repository";
 import { inspectAudio } from "../audio/files";
 import { attachLongAudio, checkCapacity, requestPersistence } from "../storage/long-audio-store";
+import { encodeLevels, type SourceActivity } from "../domain/source-activity";
 import { assembleRecordingParts, deleteRecording, extensionFor, recordingFileName, type AssembledRecording, type RecordingSession } from "../audio/recorder";
 
 /** Above this a single file cannot go to the provider in one request. */
 const SINGLE_REQUEST_LIMIT = 24_000_000;
 /** Browsers record Opus and AAC at 48 kHz; the value only labels the manifest. */
 const RECORDING_SAMPLE_RATE = 48_000;
+
+/** Microphone-versus-tab loudness, bound to the recording it describes. */
+function sourceActivityFor(session: RecordingSession, audioSha256: string): { sourceActivity?: SourceActivity } {
+  const activity = session.activity;
+  if (!activity?.mic.length) return {};
+  return { sourceActivity: { audioSha256, stepSeconds: activity.stepSeconds, mic: encodeLevels(activity.mic), tab: encodeLevels(activity.tab) } };
+}
 
 /** Several parts become a chunked recording: each part is already a whole file, so no lead-in is needed. */
 async function attachParts(recording: AssembledRecording, meeting: Meeting): Promise<Meeting> {
@@ -42,6 +50,7 @@ async function attachParts(recording: AssembledRecording, meeting: Meeting): Pro
         totalSeconds: manifest.totalSeconds,
         manifestSha256: manifest.manifestSha256,
       },
+      ...sourceActivityFor(session, manifest.manifestSha256),
     }),
   );
 }
@@ -68,7 +77,8 @@ export async function saveRecordingAsMeeting(session: RecordingSession, fallback
         type: recording.type,
         lastModified: session.lastWriteAt,
       });
-      meeting.audio = await inspectAudio(file);
+      const info = await inspectAudio(file);
+      meeting.audio = { ...info, ...sourceActivityFor(recording.session, info.hash) };
       saved = await saveMeeting(meeting, file);
     });
   } catch (error) {

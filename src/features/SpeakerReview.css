@@ -138,3 +138,52 @@
   .speaker-review-panel .speaker-identity { grid-column: auto; }
   .speaker-review-panel .speaker-queue-list { max-height: 18rem; }
 }
+.speaker-source-evidence {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+.speaker-source-evidence h4 {
+  margin: 0;
+}
+.speaker-source-bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-default);
+}
+.speaker-source-bar .is-mic,
+.speaker-source-legend .is-mic {
+  background: var(--color-accent);
+}
+.speaker-source-bar .is-tab,
+.speaker-source-legend .is-tab {
+  background: var(--palette-accent-indigo);
+}
+.speaker-source-bar .is-unclear,
+.speaker-source-legend .is-unclear {
+  background: var(--border-default);
+}
+.speaker-source-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--text-xs);
+}
+.speaker-source-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: var(--radius-status-light);
+  vertical-align: -1px;
+}
+.speaker-source-evidence .button {
+  justify-self: start;
+}
