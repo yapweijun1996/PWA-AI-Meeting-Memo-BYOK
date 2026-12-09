@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readOsAccessToken } from "../src/pomelo/os-bridge";
+
+vi.mock("../src/pomelo/os-bridge", () => ({ readOsAccessToken: vi.fn() }));
 
 type Call = { url: string; body: string };
 
-function setup(href = "https://memo.pomelostem.com/") {
+const SESSION_KEY = "meeting-memo:pomelo-session-v1";
+const EMBED_URL = "https://memo.pomelostem.com/?host=os";
+
+function setup(href = "https://memo.pomelostem.com/", embedded = false) {
   const store = new Map<string, string>();
   const loc = { href, origin: new URL(href).origin, assign: vi.fn((u: string) => { loc.assigned = u; }), assigned: "" };
   const calls: Call[] = [];
@@ -21,11 +27,18 @@ function setup(href = "https://memo.pomelostem.com/") {
   vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
   vi.stubGlobal("location", loc);
   vi.stubGlobal("history", { state: null, replaceState: vi.fn((_s: unknown, _t: string, u: string) => { loc.href = new URL(u, loc.origin).toString(); }) });
-  vi.stubGlobal("window", { dispatchEvent: vi.fn(), addEventListener: vi.fn() });
+  const popup = { sessionStorage: { setItem: vi.fn() }, opener: {}, location: { replace: vi.fn() }, close: vi.fn() };
+  const win = {
+    parent: embedded ? {} : undefined, location: loc,
+    sessionStorage: { getItem: vi.fn(), setItem: vi.fn() },
+    open: vi.fn((): typeof popup | null => popup), dispatchEvent: vi.fn(),
+    addEventListener: vi.fn<(name: string, callback: (event: Pick<StorageEvent, "key">) => void) => void>(),
+  };
+  vi.stubGlobal("window", win);
   vi.stubGlobal("document", { addEventListener: vi.fn(), visibilityState: "visible" });
   vi.stubGlobal("Event", class { constructor(public type: string) {} });
   vi.stubGlobal("fetch", fetchMock);
-  return { store, loc, calls };
+  return { store, loc, calls, win, popup };
 }
 
 describe("Pomelo sign-in session", () => {
@@ -84,5 +97,87 @@ describe("Pomelo sign-in session", () => {
     setup();
     const session = await import("../src/pomelo/session");
     expect(session.pomeloBearer(" explicit ")).toBe("Bearer explicit");
+  });
+});
+
+describe("embedded Pomelo token sources", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.mocked(readOsAccessToken).mockReset().mockResolvedValue(null);
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("prefers the bridge to stored OAuth and keeps bridge credentials and account in memory", async () => {
+    const { store, calls, win } = setup(EMBED_URL, true);
+    const stored = JSON.stringify({ tokens: { accessToken: "stored-token", expiresAt: Date.now() + 900_000 } });
+    store.set(SESSION_KEY, stored);
+    vi.mocked(readOsAccessToken).mockResolvedValue({ accessToken: "os-token", expiresAt: Date.now() + 900_000 });
+    const session = await import("../src/pomelo/session");
+    await session.initializePomeloSession();
+    expect(session.getPomeloToken()).toBe("os-token");
+    expect(await session.refreshPomeloAccount()).toMatchObject({ company_id: "c1" });
+    expect(store.get(SESSION_KEY)).toBe(stored);
+    expect(calls.map(({ url }) => url)).toEqual(["https://app.pomelostem.com/apps/api/v1/me"]);
+    expect(win.open).not.toHaveBeenCalled();
+  });
+
+  it("uses the stored OAuth session when the bridge supplies no token", async () => {
+    const { store, win } = setup(EMBED_URL, true);
+    store.set(SESSION_KEY, JSON.stringify({ tokens: { accessToken: "stored-token", expiresAt: Date.now() + 900_000 } }));
+    const session = await import("../src/pomelo/session");
+    await session.initializePomeloSession();
+    expect(readOsAccessToken).toHaveBeenCalledOnce();
+    expect(session.getPomeloToken()).toBe("stored-token");
+    expect(win.open).not.toHaveBeenCalled();
+  });
+
+  it("opens a popup from the click only after both sources miss and picks up the new stored token", async () => {
+    const { store, loc, win, popup } = setup(EMBED_URL, true);
+    const session = await import("../src/pomelo/session");
+    await session.initializePomeloSession();
+    expect(readOsAccessToken).toHaveBeenCalledOnce();
+    expect(session.isPomeloSignedIn()).toBe(false);
+    expect(win.open).not.toHaveBeenCalled();
+    const result = session.beginPomeloSignIn();
+    expect(win.open).toHaveBeenCalledOnce();
+    expect(await result).toBe("started");
+    const authorize = new URL(popup.location.replace.mock.calls[0][0]);
+    expect(authorize.href).toMatch(/^https:\/\/app\.pomelostem\.com\/oauth\/authorize\?/);
+    expect(authorize.searchParams.get("redirect_uri")).toBe("https://memo.pomelostem.com/");
+    expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(popup.sessionStorage.setItem).toHaveBeenCalledOnce();
+    expect(loc.assign).not.toHaveBeenCalled();
+    expect(store.has(SESSION_KEY)).toBe(false);
+
+    store.set(SESSION_KEY, JSON.stringify({ tokens: { accessToken: "popup-token", expiresAt: Date.now() + 900_000 } }));
+    const storageListener = win.addEventListener.mock.calls.find(([name]) => name === "storage")?.[1];
+    storageListener?.({ key: SESSION_KEY });
+    expect(session.getPomeloToken()).toBe("popup-token");
+    expect(win.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "pomelo-session-changed" }));
+  });
+
+  it("reports a blocked popup without navigating the iframe", async () => {
+    const { loc, win } = setup(EMBED_URL, true);
+    win.open.mockReturnValue(null);
+    const session = await import("../src/pomelo/session");
+    await session.initializePomeloSession();
+    expect(await session.beginPomeloSignIn()).toBe("popup-blocked");
+    expect(loc.assign).not.toHaveBeenCalled();
+  });
+
+  it("asks the bridge again on expiry without an OAuth refresh", async () => {
+    vi.useFakeTimers();
+    const { store, calls } = setup(EMBED_URL, true);
+    vi.mocked(readOsAccessToken)
+      .mockResolvedValueOnce({ accessToken: "first", expiresAt: Date.now() + 1_000 })
+      .mockResolvedValueOnce({ accessToken: "renewed", expiresAt: Date.now() + 90_000 });
+    const session = await import("../src/pomelo/session");
+    await session.initializePomeloSession();
+    expect(session.getPomeloToken()).toBe("first");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.getPomeloToken()).toBe("renewed");
+    expect(readOsAccessToken).toHaveBeenCalledTimes(2);
+    expect(store.size).toBe(0);
+    expect(calls).toEqual([]);
   });
 });
