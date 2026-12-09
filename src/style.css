@@ -4681,6 +4681,14 @@ body:has(.audio-player) .toast-layer { bottom: calc(150px + env(safe-area-inset-
   align-items: flex-start;
   font-weight: 600;
 }
+.recorder-consent small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.recorder-consent.is-disabled {
+  opacity: 0.6;
+}
 .recorder-state {
   display: flex;
   flex-wrap: wrap;

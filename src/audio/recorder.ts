@@ -33,20 +33,51 @@ export type RecordingPart = { index: number; startMs: number; durationMs?: numbe
 
 type Chunk = { sessionId: string; seq: number; data: Blob; part?: number };
 
+/**
+ * A transcription request sent while recording, for one finished part. It is matched to the saved meeting by the
+ * part file's SHA-256, never by position, so a result is only ever used for the exact bytes it was paid for.
+ */
+export type PartSpeechRecord = {
+  sessionId: string;
+  part: number;
+  sha256: string;
+  durationSeconds: number;
+  provider: "openai" | "openrouter";
+  model: string;
+  /** "submitted" left behind by a closed tab means the outcome is unknown; it is never sent again automatically. */
+  state: "submitted" | "completed" | "outcome_unknown" | "failed" | "failed_before_send";
+  billing: "not_submitted" | "possibly_charged" | "provider_reported";
+  speech?: unknown;
+  requestId: string | null;
+  usage: { inputTokens: number | null; outputTokens: number | null; seconds: number | null } | null;
+  reportedCostUsd: number | null;
+  estimateUsd: number | null;
+  message: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 interface RecorderDb extends DBSchema {
   sessions: { key: string; value: RecordingSession };
   chunks: { key: [string, number]; value: Chunk; indexes: { bySession: string } };
+  partSpeech: { key: [string, number]; value: PartSpeechRecord; indexes: { bySession: string } };
 }
 
 // A database of its own keeps this feature's schema independent of the meeting store's migrations.
 const DB_NAME = "meeting-memo-recorder";
 let dbPromise: Promise<IDBPDatabase<RecorderDb>> | undefined;
 function db() {
-  dbPromise ??= openDB<RecorderDb>(DB_NAME, 1, {
-    upgrade(database) {
-      database.createObjectStore("sessions", { keyPath: "id" });
-      const chunks = database.createObjectStore("chunks", { keyPath: ["sessionId", "seq"] });
-      chunks.createIndex("bySession", "sessionId");
+  dbPromise ??= openDB<RecorderDb>(DB_NAME, 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        database.createObjectStore("sessions", { keyPath: "id" });
+        const chunks = database.createObjectStore("chunks", { keyPath: ["sessionId", "seq"] });
+        chunks.createIndex("bySession", "sessionId");
+      }
+      if (oldVersion < 2) {
+        const speech = database.createObjectStore("partSpeech", { keyPath: ["sessionId", "part"] });
+        speech.createIndex("bySession", "sessionId");
+      }
     },
   });
   return dbPromise;
@@ -60,6 +91,8 @@ const TIMESLICE_MS = 1000;
 export function partLengthMs(mimeType: string): number {
   return extensionFor(mimeType) === "webm" ? 30 * 60_000 : 15 * 60_000;
 }
+/** Shorter parts while transcribing during recording: text for each part arrives a few minutes after it ends. */
+export const LIVE_PART_MS = 5 * 60_000;
 /** A session with no write for this long is not being recorded by any open tab. */
 const STALE_AFTER_MS = 5000;
 
@@ -168,18 +201,44 @@ export async function assembleRecordingParts(sessionId: string): Promise<Assembl
   const declared = session.parts?.length ? session.parts : [{ index: 0, startMs: 0 }];
   const parts: AssembledPart[] = [];
   for (const part of declared) {
-    const data = chunks.filter((c) => (c.part ?? 0) === part.index).map((c) => c.data);
-    if (!data.length) continue;
-    const durationMs = part.durationMs ?? Math.max(0, session.activeMs - part.startMs);
-    if (extensionFor(type) === "webm" && durationMs > 0) {
-      // Assumes the default 1 ms TimecodeScale that browsers write; the header sits in the part's first chunk.
-      const fixed = withWebmDuration(new Uint8Array(await data[0]!.arrayBuffer()), Math.round(durationMs));
-      if (fixed) data[0] = new Blob([fixed as BlobPart], { type });
-    }
-    parts.push({ index: parts.length, blob: new Blob(data, { type }), startSeconds: part.startMs / 1000, durationSeconds: durationMs / 1000 });
+    const assembled = await assemblePart(session, type, part, chunks);
+    if (assembled) parts.push({ index: parts.length, ...assembled });
   }
   if (!parts.length) throw new Error("This recording has no saved audio.");
   return { session, type, parts };
+}
+
+/** One part as a file. Final saving and transcription during recording use this same code, so the bytes match. */
+async function assemblePart(session: RecordingSession, type: string, part: RecordingPart, chunks: Chunk[]) {
+  const data = chunks.filter((c) => (c.part ?? 0) === part.index).map((c) => c.data);
+  if (!data.length) return undefined;
+  const durationMs = part.durationMs ?? Math.max(0, session.activeMs - part.startMs);
+  if (extensionFor(type) === "webm" && durationMs > 0) {
+    // Assumes the default 1 ms TimecodeScale that browsers write; the header sits in the part's first chunk.
+    const fixed = withWebmDuration(new Uint8Array(await data[0]!.arrayBuffer()), Math.round(durationMs));
+    if (fixed) data[0] = new Blob([fixed as BlobPart], { type });
+  }
+  return { blob: new Blob(data, { type }), startSeconds: part.startMs / 1000, durationSeconds: durationMs / 1000 };
+}
+
+/** A part that has finished recording (it has a duration), as the same file the saved meeting will hold. */
+export async function assembleFinishedPart(sessionId: string, index: number) {
+  const database = await db();
+  const session = await database.get("sessions", sessionId);
+  const part = session?.parts?.find((p) => p.index === index);
+  if (!session || !part || part.durationMs === undefined) return undefined;
+  const chunks = (await database.getAllFromIndex("chunks", "bySession", sessionId)).sort((a, b) => a.seq - b.seq);
+  const type = session.mimeType.split(";")[0] || "audio/webm";
+  const assembled = await assemblePart(session, type, part, chunks);
+  return assembled && { ...assembled, type, extension: extensionFor(type) };
+}
+
+export async function putPartSpeech(record: PartSpeechRecord): Promise<void> {
+  await (await db()).put("partSpeech", record);
+}
+
+export async function listPartSpeech(sessionId: string): Promise<PartSpeechRecord[]> {
+  return (await (await db()).getAllFromIndex("partSpeech", "bySession", sessionId)).sort((a, b) => a.part - b.part);
 }
 
 /** A one-part recording as a single file. */
@@ -194,9 +253,15 @@ export async function assembleRecording(sessionId: string): Promise<File> {
 
 export async function deleteRecording(sessionId: string): Promise<void> {
   const database = await db();
-  const tx = database.transaction(["sessions", "chunks"], "readwrite");
+  const tx = database.transaction(["sessions", "chunks", "partSpeech"], "readwrite");
   const keys = await tx.objectStore("chunks").index("bySession").getAllKeys(sessionId);
-  await Promise.all([...keys.map((k) => tx.objectStore("chunks").delete(k)), tx.objectStore("sessions").delete(sessionId), tx.done]);
+  const speech = await tx.objectStore("partSpeech").index("bySession").getAllKeys(sessionId);
+  await Promise.all([
+    ...keys.map((k) => tx.objectStore("chunks").delete(k)),
+    ...speech.map((k) => tx.objectStore("partSpeech").delete(k)),
+    tx.objectStore("sessions").delete(sessionId),
+    tx.done,
+  ]);
 }
 
 export type RecorderStatus = {
@@ -245,10 +310,21 @@ export class MeetingRecorder {
   private readonly onVisibility = () => void this.handleVisibility();
   private readonly levelBuffer = new Uint8Array(512);
 
-  private constructor(private readonly onChange: () => void, private readonly partMs?: number) {}
+  private constructor(
+    private readonly onChange: () => void,
+    private readonly partMs?: number,
+    private readonly onPartFinished?: (index: number) => void,
+  ) {}
 
-  static async start(options: { title: string; includeTab: boolean; onChange: () => void; partMs?: number }): Promise<MeetingRecorder> {
-    const r = new MeetingRecorder(options.onChange, options.partMs);
+  /** onPartFinished runs once a rotated part's last chunk and final length are stored. */
+  static async start(options: {
+    title: string;
+    includeTab: boolean;
+    onChange: () => void;
+    partMs?: number;
+    onPartFinished?: (index: number) => void;
+  }): Promise<MeetingRecorder> {
+    const r = new MeetingRecorder(options.onChange, options.partMs, options.onPartFinished);
     await r.begin(options.title, options.includeTab);
     return r;
   }
@@ -367,9 +443,17 @@ export class MeetingRecorder {
     // Start the next part first: a gap of a few milliseconds is better than losing the tail of the old part.
     this.recorder = this.startPart(this.part);
     old.stop();
-    this.rotating = closed.then(() => undefined);
+    // The closed part's final length must be stored before anyone assembles it, even if its last chunk was empty.
+    this.rotating = closed.then(() => {
+      const snapshot = this.snapshot();
+      this.writes = this.writes.then(async () => {
+        await (await db()).put("sessions", snapshot).catch(() => undefined);
+      });
+      return this.writes;
+    });
     await this.rotating;
     this.rotating = null;
+    this.onPartFinished?.(current.index);
     this.onChange();
   }
 
@@ -464,16 +548,7 @@ export class MeetingRecorder {
     this.session.bytes += data.size;
     this.session.chunks = this.seq;
     this.session.lastWriteAt = Date.now();
-    const snapshot = {
-      ...this.session,
-      activeMs: this.activeMs(),
-      marks: [...this.session.marks],
-      events: [...this.session.events],
-      parts: this.session.parts?.map((p) => ({ ...p })),
-      ...(this.session.activity
-        ? { activity: { ...this.session.activity, mic: [...this.session.activity.mic], tab: [...this.session.activity.tab] } }
-        : {}),
-    };
+    const snapshot = this.snapshot();
     this.writes = this.writes.then(async () => {
       try {
         const tx = (await db()).transaction(["sessions", "chunks"], "readwrite");
@@ -488,6 +563,19 @@ export class MeetingRecorder {
       }
       this.onChange();
     });
+  }
+
+  private snapshot(): RecordingSession {
+    return {
+      ...this.session,
+      activeMs: this.activeMs(),
+      marks: [...this.session.marks],
+      events: [...this.session.events],
+      parts: this.session.parts?.map((p) => ({ ...p })),
+      ...(this.session.activity
+        ? { activity: { ...this.session.activity, mic: [...this.session.activity.mic], tab: [...this.session.activity.tab] } }
+        : {}),
+    };
   }
 
   private log(kind: RecordingEvent["kind"]) {
