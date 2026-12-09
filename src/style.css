@@ -4680,6 +4680,7 @@ body:has(.audio-player) .toast-layer { bottom: calc(150px + env(safe-area-inset-
 .recorder-choice small {
   color: var(--text-muted);
 }
+.recorder-silence { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .recorder-consent {
   display: flex;
   gap: 10px;

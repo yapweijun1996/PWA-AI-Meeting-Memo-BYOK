@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon";
 import { translateUi } from "../../i18n";
 import { useUiLanguage } from "../../ui-language";
 import { translateMessage } from "../../ui-messages";
-import { LIVE_PART_MS, MeetingRecorder, deleteRecording, recorderSupported, type RecorderStatus, type RecordingSession } from "../../audio/recorder";
+import { LIVE_PART_MS, SILENCE_WARNING_MS, MeetingRecorder, deleteRecording, recorderSupported, type RecorderStatus, type RecordingSession } from "../../audio/recorder";
 import { GuestUploader } from "../../multidevice/guest-uploader";
 import { getSessionApi, measureClockOffset, type GuestSession } from "../../multidevice/session-api";
 import { saveRecordingAsMeeting } from "../recording-save";
@@ -158,7 +158,20 @@ export function JoinPage({ initialCode, onSaved }: { initialCode: string; onSave
               <span className={`pill ${status?.micLive ? "green" : "sand"}`}>{status?.micLive ? t("Live", "正常") : t("Interrupted", "已中断")}</span>
             </li>
           </ul>
-          <p className="small muted">{t("Keep this page open with the screen on. A part is sent every 5 minutes.", "请保持本页面打开、屏幕常亮。每 5 分钟发送一段。")}</p>
+{(status?.silentMs ?? 0) >= SILENCE_WARNING_MS && (
+              <div className="notice danger recorder-silence" role="alert">
+                <span>
+                  {t(
+                    `No sound has reached the recording for ${Math.floor((status?.silentMs ?? 0) / 1000)} s. Another app or a call may have taken the microphone.`,
+                    `已经 ${Math.floor((status?.silentMs ?? 0) / 1000)} 秒没有录到声音，可能是其他 App 或来电占用了麦克风。`,
+                  )}
+                </span>
+                <Button className="button secondary compact" type="button" onClick={() => void recorder.current?.reconnectMic()}>
+                  {t("Reconnect microphone", "重新连接麦克风")}
+                </Button>
+              </div>
+            )}
+                      <p className="small muted">{t("Keep this page open with the screen on. A part is sent every 5 minutes.", "请保持本页面打开、屏幕常亮。每 5 分钟发送一段。")}</p>
           <Button className="button primary recorder-stop" type="button" disabled={phase === "finishing"} onClick={() => void stop()}>
             <Icon glyph={Square} size="status" />
             {t("Stop", "停止")}

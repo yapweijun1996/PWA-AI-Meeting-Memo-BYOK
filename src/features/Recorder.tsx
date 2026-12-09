@@ -8,6 +8,7 @@ import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
 import {
   LIVE_PART_MS,
+  SILENCE_WARNING_MS,
   MeetingRecorder,
   deleteRecording,
   recorderSupported,
@@ -295,7 +296,20 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
                 )}
               </div>
             )}
-            {status?.writeError && <div className="notice danger" role="alert">{t("Saving on this device failed: ", "保存到本设备失败：")}{status.writeError}</div>}
+{(status?.silentMs ?? 0) >= SILENCE_WARNING_MS && (
+              <div className="notice danger recorder-silence" role="alert">
+                <span>
+                  {t(
+                    `No sound has reached the recording for ${Math.floor((status?.silentMs ?? 0) / 1000)} s. Another app or a call may have taken the microphone.`,
+                    `已经 ${Math.floor((status?.silentMs ?? 0) / 1000)} 秒没有录到声音，可能是其他 App 或来电占用了麦克风。`,
+                  )}
+                </span>
+                <Button className="button secondary compact" type="button" onClick={() => void recorder.current?.reconnectMic()}>
+                  {t("Reconnect microphone", "重新连接麦克风")}
+                </Button>
+              </div>
+            )}
+                        {status?.writeError && <div className="notice danger" role="alert">{t("Saving on this device failed: ", "保存到本设备失败：")}{status.writeError}</div>}
             <div className="recorder-controls">
               <Button className="button secondary" type="button" disabled={phase === "saving"} onClick={() => recorder.current?.mark()}>
                 <Icon glyph={Flag} size="status" />

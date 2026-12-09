@@ -207,3 +207,44 @@ describe("withWebmDuration", () => {
     expect(withWebmDuration(new Uint8Array([1, 2, 3]), 1)).toBeNull();
   });
 });
+
+describe("MeetingRecorder microphone health", () => {
+  it("reports how long the input has been silent and re-opens the microphone on request", async () => {
+    vi.stubGlobal("navigator", {
+      mediaDevices: { getUserMedia: vi.fn(async () => new FakeStream()), getDisplayMedia: vi.fn() },
+      storage: { persist: vi.fn(async () => true) },
+    });
+    const recorder = await MeetingRecorder.start({ title: "Quiet", includeTab: false, onChange: () => undefined });
+    expect((navigator as unknown as { storage: { persist: ReturnType<typeof vi.fn> } }).storage.persist).toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(recorder.status().silentMs).toBeGreaterThan(1000);
+    await recorder.reconnectMic();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(recorder.status().silentMs).toBeLessThan(500);
+    expect(recorder.status().events.map((e) => e.kind)).toContain("mic-restored");
+    await recorder.stop();
+    await deleteRecording(recorder.id);
+  });
+});
+
+describe("MeetingRecorder on Safari", () => {
+  it("records the microphone directly when audio processing cannot start after the permission prompt", async () => {
+    class StuckContext extends FakeAudioContext {
+      state = "suspended";
+      override resume() {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    vi.stubGlobal("AudioContext", StuckContext);
+    const started = Date.now();
+    const recorder = await MeetingRecorder.start({ title: "Safari", includeTab: false, onChange: () => undefined });
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(recorder.status().state).toBe("recording");
+    expect(recorder.status().silentMs).toBe(0);
+    lastRecorder!.emit("abc");
+    await flush();
+    await recorder.stop();
+    expect(await (await assembleRecording(recorder.id)).text()).toBe("abc");
+    await deleteRecording(recorder.id);
+  });
+});

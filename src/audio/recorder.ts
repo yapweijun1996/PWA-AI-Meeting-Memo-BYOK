@@ -91,6 +91,8 @@ const TIMESLICE_MS = 1000;
 export function partLengthMs(mimeType: string): number {
   return extensionFor(mimeType) === "webm" ? 30 * 60_000 : 15 * 60_000;
 }
+/** Silence this long while recording is worth telling the person about. */
+export const SILENCE_WARNING_MS = 20_000;
 /** Shorter parts while transcribing during recording: text for each part arrives a few minutes after it ends. */
 export const LIVE_PART_MS = 5 * 60_000;
 /** A session with no write for this long is not being recorded by any open tab. */
@@ -276,9 +278,18 @@ export type RecorderStatus = {
   events: RecordingEvent[];
   marks: number[];
   writeError: string;
+  /** Recorded time since the input last carried sound; a long stretch usually means the microphone was taken away. */
+  silentMs: number;
 };
 
 type WakeLockLike = { release: () => Promise<void>; addEventListener?: (type: "release", cb: () => void) => void };
+
+/** True once the context runs; a context that cannot start in time is not used (it would record silence). */
+async function startsWithin(context: AudioContext, ms: number): Promise<boolean> {
+  if (context.state === "running") return true;
+  await Promise.race([context.resume().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, ms))]);
+  return (context.state as string) === "running";
+}
 
 export class MeetingRecorder {
   private session!: RecordingSession;
@@ -309,6 +320,8 @@ export class MeetingRecorder {
   private stopped = false;
   private readonly onVisibility = () => void this.handleVisibility();
   private readonly levelBuffer = new Uint8Array(512);
+  /** Recorded time (activeMs) when the mix last carried more than silence. */
+  private lastSoundAt = 0;
 
   private constructor(
     private readonly onChange: () => void,
@@ -334,10 +347,23 @@ export class MeetingRecorder {
   }
 
   private async begin(title: string, includeTab: boolean) {
+    // Safari only lets an AudioContext start inside the person's tap. After the permission prompt the tap is used up
+    // and resume() would wait forever, so the context is created and started before anything is awaited.
+    let early: AudioContext | null = null;
+    try {
+      early = new AudioContext();
+      void early.resume().catch(() => undefined);
+    } catch {
+      early = null;
+    }
     // Ask for the meeting tab first: the share picker must open from the user's click.
     if (includeTab) {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).catch((error: unknown) => {
+        void early?.close().catch(() => undefined);
+        throw error;
+      });
       if (!stream.getAudioTracks().length) {
+        void early?.close().catch(() => undefined);
         stream.getTracks().forEach((t) => t.stop());
         throw new Error("No tab audio was shared. Choose the meeting tab and turn on \"Share tab audio\".");
       }
@@ -347,12 +373,15 @@ export class MeetingRecorder {
       this.micStream = await this.openMic();
     } catch (error) {
       this.tabStream?.getTracks().forEach((t) => t.stop());
+      void early?.close().catch(() => undefined);
       throw error;
     }
     const mimeType = pickMimeType();
     let recordStream: MediaStream = this.micStream;
     try {
-      const context = new AudioContext();
+      if (!early) throw new Error("Web Audio is unavailable.");
+      const context = early;
+      if (!(await startsWithin(context, 2000))) throw new Error("Audio processing did not start.");
       const destination = context.createMediaStreamDestination();
       const analyser = context.createAnalyser();
       analyser.fftSize = 512;
@@ -372,7 +401,6 @@ export class MeetingRecorder {
         this.micAnalyser.fftSize = 2048;
         this.micNode?.connect(this.micAnalyser);
       }
-      await context.resume().catch(() => undefined);
       context.addEventListener("statechange", this.onVisibility);
       recordStream = destination.stream;
     } catch {
@@ -382,7 +410,11 @@ export class MeetingRecorder {
         this.micStream.getTracks().forEach((t) => t.stop());
         throw new Error("This browser cannot mix tab audio with the microphone.");
       }
+      void early?.close().catch(() => undefined);
       this.context = null;
+      this.analyser = null;
+      this.micNode = null;
+      this.connectMic(this.micStream);
     }
     this.tabStream?.getAudioTracks()[0]?.addEventListener("ended", () => this.log("tab-ended"));
     this.tabStream?.getVideoTracks()[0]?.addEventListener("ended", () => this.log("tab-ended"));
@@ -409,7 +441,12 @@ export class MeetingRecorder {
     this.recorder = this.startPart(0);
     if (this.recorder.mimeType) this.session.mimeType = this.recorder.mimeType;
     this.activeSince = performance.now();
-    this.rotationTimer = setInterval(() => void this.rotateIfDue(), 1000);
+    this.rotationTimer = setInterval(() => {
+      void this.rotateIfDue();
+      this.watchSound();
+    }, 1000);
+    // Ask Safari and Chrome not to evict this device's copy of the recording under storage pressure.
+    void navigator.storage?.persist?.().catch(() => undefined);
     if (this.session.activity) this.activityTimer = setInterval(() => this.sampleActivity(), ACTIVITY_STEP_SECONDS * 1000);
     document.addEventListener("visibilitychange", this.onVisibility);
     await this.acquireWakeLock();
@@ -490,6 +527,9 @@ export class MeetingRecorder {
       this.log("mic-lost");
       void this.restoreMic();
     });
+    // iOS mutes rather than ends the track during a call, Siri or another app's recording, and unmutes it after.
+    track?.addEventListener("mute", () => this.log("mic-lost"));
+    track?.addEventListener("unmute", () => this.log("mic-restored"));
     if (!this.context || !this.analyser) return;
     this.micNode?.disconnect();
     this.micNode = this.context.createMediaStreamSource(stream);
@@ -497,17 +537,37 @@ export class MeetingRecorder {
     if (this.micAnalyser) this.micNode.connect(this.micAnalyser);
   }
 
-  /** iOS ends the microphone when the app is backgrounded; re-open it once the page is visible again. */
-  private async restoreMic() {
+  /**
+   * iOS ends the microphone when the app is backgrounded, or leaves it muted after an interruption; re-open it once
+   * the page is visible again. force re-opens a track that looks live but carries no sound.
+   */
+  private async restoreMic(force = false) {
     if (this.stopped || !this.context || document.visibilityState !== "visible") return;
-    if (this.micStream?.getAudioTracks().some((t) => t.readyState === "live")) return;
+    if (!force && this.micStream?.getAudioTracks().some((t) => t.readyState === "live" && !t.muted)) return;
+    const previous = this.micStream;
     try {
       this.micStream = await this.openMic();
       this.connectMic(this.micStream);
+      if (previous && previous !== this.micStream) previous.getTracks().forEach((t) => t.stop());
+      this.lastSoundAt = this.activeMs();
       this.log("mic-restored");
     } catch {
       this.onChange();
     }
+  }
+
+  /** Person-initiated: re-open the microphone, for when it records only silence. */
+  async reconnectMic() {
+    await this.restoreMic(true);
+  }
+
+  private watchSound() {
+    if (!this.analyser || this.recorder.state !== "recording") return;
+    this.analyser.getByteTimeDomainData(this.levelBuffer);
+    let peak = 0;
+    for (const v of this.levelBuffer) peak = Math.max(peak, Math.abs(v - 128));
+    // Digital silence or near it: a muted or stolen input, not a quiet room (room noise stays above this).
+    if (peak > 1) this.lastSoundAt = this.activeMs();
   }
 
   private async handleVisibility() {
@@ -628,6 +688,7 @@ export class MeetingRecorder {
       events: this.session.events,
       marks: this.session.marks,
       writeError: this.writeError,
+      silentMs: this.analyser && this.recorder.state === "recording" ? Math.max(0, this.activeMs() - this.lastSoundAt) : 0,
     };
   }
 
