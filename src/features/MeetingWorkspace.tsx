@@ -68,7 +68,7 @@ import { inspectAudio } from "../audio/files";
 import { attachLongRecording, isLongRecordingCandidate } from "../audio/long-import";
 import { getLongAudioManifest, type LongAudioManifest } from "../storage/long-audio-store";
 import { ChunkedAudio, type PlayerLike } from "../audio/chunked-audio";
-import { getKey, getSelection, getSpeechEstimate, getCredentialSnapshot, subscribeSettingsChanges, getMemoOutputLanguage } from "../providers/credentials";
+import { getKey, getSelection, getCredentialSnapshot, subscribeSettingsChanges, getMemoOutputLanguage } from "../providers/credentials";
 import { beginRequest, cancelProcessing, finishRequest, runJob, isProcessingMeeting } from "../jobs/runner";
 import { requireVoiceAnalysisLocks, withVoiceAnalysisLock } from "../jobs/voice-analysis-lock";
 import { analyzeExistingMeetingAcoustics, readAcousticOutcome, exportVoiceEvaluation, listCurrentAcousticEmbeddings } from "../jobs/acoustic-continuity";
@@ -99,6 +99,8 @@ import { usePlaybackClock } from "./usePlaybackClock";
 import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
 import { SpeakerModelNotice } from "./SpeakerModelNotice";
+import { estimateSpeechPoints } from "../pomelo/pricing";
+import { PomeloSignInPrompt } from "./settings/PomeloAccount";
 type ExpectedSpeakerInput = { value: string; badInput: boolean };
 
 function ExpectedSpeakerCount({ input, invalid, onChange }: {
@@ -2217,53 +2219,34 @@ export function MeetingWorkspace({
           onClose={() => setConfirmStage(undefined)}
         >
           <div className="modal-body">
-            <div className="notice">
-              <Icon glyph={ShieldCheck} size="control" />
-              <span>
-                {t("You choose what leaves this device. Nothing is sent until you confirm.", "您决定发送哪些数据。确认之前不会发送任何内容。")}
-              </span>
-            </div>
+            <p className="transcribe-lede">
+              {t("Your recording is sent to Pomelo AI for transcription. The cost comes out of your company's AI credit. Nothing is sent until you confirm.", "录音会发送到 Pomelo AI 转录，费用从您公司的 AI 积分扣除。确认之前不会发送任何内容。")}
+            </p>
             <dl className="confirmation-list">
-              <dt>{t("Destination", "接收方")}</dt>
-              <dd>
-                {t("Pomelo AI Gateway · gateway.pomelostem.com (routes to the model provider, billed to Pomelo AI credit)", "Pomelo AI Gateway · gateway.pomelostem.com（转发给模型服务商，从 Pomelo AI 积分扣费）")}
-              </dd>
-              <dt>{t("Data sent", "发送的数据")}</dt>
+              <dt>{t("Sending", "发送内容")}</dt>
               <dd>
                 {m.audio?.chunked
                   ? t(`${chunkManifest?.chunks.length ?? m.audio.chunked.chunkCount} recording parts`, `${chunkManifest?.chunks.length ?? m.audio.chunked.chunkCount} 个录音部分`)
                   : t(`Your complete recording (${((m.audio?.size || 0) / 1024 / 1024).toFixed(1)} MB)`, `完整录音（${((m.audio?.size || 0) / 1024 / 1024).toFixed(1)} MB）`)}
               </dd>
-              <dt>{t("Model", "模型")}</dt>
-              <dd>{speechSelection.model}</dd>
-              <dt>{t("Estimated charge", "预计费用")}</dt>
+              <dt>{t("Estimated cost", "预计扣费")}</dt>
               <dd>
-                {m.audio?.chunked
-                  ? (() => {
-                      const remaining = chunkManifest?.chunks.filter((part) => part.index >= (chunkProgress?.nextIndex ?? 0)) ?? [];
-                      const estimates = remaining.map((part) => getSpeechEstimate(part.ownDurationSeconds + part.leadInSeconds));
-                      const total = estimates.every((estimate) => estimate !== null)
-                        ? estimates.reduce((sum, estimate) => sum + (estimate?.amount ?? 0), 0)
-                        : null;
-                      const averageMinutes = remaining.length
-                        ? remaining.reduce((sum, part) => sum + part.ownDurationSeconds, 0) / remaining.length / 60
-                        : 0;
-                      return (
-                        <>
-                          <div>{t("Remaining requests", "剩余请求")}: {t(`${remaining.length} parts of about ${averageMinutes.toFixed(1)} minutes each`, `剩余 ${remaining.length} 个部分，每部分约 ${averageMinutes.toFixed(1)} 分钟`)}</div>
-                          <div>{t("Estimate per part", "每部分估算")}:</div>
-                          {remaining.length ? remaining.map((part, index) => {
-                            const estimate = estimates[index];
-                            return <div key={part.index}>{t(`Part ${part.index + 1}`, `第 ${part.index + 1} 部分`)}: {estimate ? `US$${estimate.amount.toFixed(3)}` : t("unknown", "未知")}</div>;
-                          }) : <div>{t("No remaining parts", "没有剩余部分")}</div>}
-                          <div>{t("Total estimate", "总估算")}: {total === null ? t("Unknown · provider charges apply.", "未知 · 服务商可能收费。") : `US$${total.toFixed(3)}`}</div>
-                        </>
-                      );
-                    })()
-                  : getSpeechEstimate(m.audio?.duration) ? (() => {
-                      const estimate = getSpeechEstimate(m.audio?.duration)!;
-                      return `${t("About", "约")} US$${estimate.amount.toFixed(3)} · ${estimate.seconds.toFixed(1)} ${t("seconds at", "秒，费率")} US$${estimate.rate}/${t("minute", "分钟")} · ${t("checked", "核对日期")} ${estimate.date} · ${estimate.source}. ${t("Assumes the entire recording is billed at this rate.", "假设整个录音按此费率计费。")}`;
-                    })() : t("Unknown · provider charges apply. A dated applicable rate or duration is unavailable.", "未知 · 服务商可能收费。缺少适用的带日期费率或录音时长。")}
+                {(() => {
+                  const remaining = m.audio?.chunked
+                    ? chunkManifest?.chunks.filter((part) => part.index >= (chunkProgress?.nextIndex ?? 0)) ?? []
+                    : null;
+                  const seconds = remaining
+                    ? remaining.reduce((sum, part) => sum + part.ownDurationSeconds + part.leadInSeconds, 0)
+                    : m.audio?.duration;
+                  const points = remaining && !remaining.length ? 0 : estimateSpeechPoints(speechSelection.model, seconds);
+                  const minutes = seconds ? Math.max(1, Math.round(seconds / 60)) : null;
+                  const body = points === null
+                    ? t("Charged by recording length", "按录音时长扣费")
+                    : minutes
+                      ? t(`About ${points.toLocaleString("en-US")} points (${minutes} min of audio)`, `约 ${points.toLocaleString("en-US")} 积分（录音约 ${minutes} 分钟）`)
+                      : t(`About ${points.toLocaleString("en-US")} points`, `约 ${points.toLocaleString("en-US")} 积分`);
+                  return remaining ? `${t("Total estimate", "总估算")}: ${body}` : body;
+                })()}
               </dd>
             </dl>
             {m.audio?.chunked && chunkManifest && (
@@ -2292,22 +2275,14 @@ export function MeetingWorkspace({
                     onChange={(event) => { setAcousticConsent(event.target.checked); saveAcousticContinuityDefault(event.target.checked); }}
                   />{" "}
                   {m.audio.chunked
-                    ? t("Automatically associate the same anonymous voice across recording parts (may download the speaker model once, about 102 MB, from huggingface.co).", "自动跨录音部分关联同一匿名声音（可能会从 huggingface.co 一次性下载约 102 MB 的说话人模型）。")
-                    : t("After transcription, automatically group speaker labels that share the same voice (may download the speaker model once, about 102 MB, from huggingface.co). Needs a model that returns speaker labels and timestamps.", "转录后自动把声音相同的说话人标签归为一人（可能会从 huggingface.co 一次性下载约 102 MB 的说话人模型）。需要返回说话人标签和时间戳的模型。")}
+                    ? t("Recognise the same voice across recording parts (recommended). The first time, this downloads a voice model of about 102 MB to this browser.", "跨录音部分自动识别相同的声音（推荐）。首次使用会下载约 102 MB 的声音模型到此浏览器。")
+                    : t("Group the same voice into one speaker (recommended). The first time, this downloads a voice model of about 102 MB to this browser.", "自动把相同的声音归为同一说话人（推荐）。首次使用会下载约 102 MB 的声音模型到此浏览器。")}
                 </label>
                 {m.audio.chunked && (
                   <ExpectedSpeakerCount input={expectedSpeakerInput} onChange={setExpectedSpeakerInput} invalid={invalidTranscriptionVoiceCount} />
                 )}
                 <SpeakerModelNotice t={t} context="transcription" />
               </div>
-            )}
-            <p className="muted">
-              {t("Keep this page open. Cancellation does not guarantee remote processing or billing stops. The app does not automatically retry. Review the provider's retention policy for your account.", "请保持此页面打开。取消不保证远端处理或计费停止。应用不会自动重试。请查看服务商对您账户的数据保留政策。")}
-            </p>
-            {!m.audio?.chunked && (
-              <p className="small muted">
-                {t("Audio uploads are limited to 25 MB. Speaker labels and timestamps depend on the chosen model and returned result; missing evidence stays unknown.", "录音上传上限为 25 MB。说话人标签和时间戳取决于所选模型及其返回结果；缺少的证据保持未知。")}
-              </p>
             )}
             {speechSelection.provider === "openai" &&
               speechSelection.model === "gpt-4o-transcribe-diarize" &&
@@ -2318,11 +2293,24 @@ export function MeetingWorkspace({
                   </span>
                 </div>
               )}
+            <details className="transcribe-details">
+              <summary>{t("Learn more", "了解更多")}</summary>
+              <p>{t("Sent through the Pomelo AI Gateway (gateway.pomelostem.com) to the transcription model", "经 Pomelo AI Gateway（gateway.pomelostem.com）发送给转录模型")}: <span>{speechSelection.model}</span></p>
+              <p className="muted">
+              {t("Keep this page open. Cancellation does not guarantee remote processing or billing stops. The app does not automatically retry. Review the provider's retention policy for your account.", "请保持此页面打开。取消不保证远端处理或计费停止。应用不会自动重试。请查看服务商对您账户的数据保留政策。")}
+            </p>
+            {!m.audio?.chunked && (
+              <p className="small muted">
+                {t("Audio uploads are limited to 25 MB. Speaker labels and timestamps depend on the chosen model and returned result; missing evidence stays unknown.", "录音上传上限为 25 MB。说话人标签和时间戳取决于所选模型及其返回结果；缺少的证据保持未知。")}
+              </p>
+            )}
+            </details>
             {m.segments.length > 0 && (
               <div className="notice sand">
                 {t("A new transcription replaces the current view only if its source has not changed. Previous text and edits remain in revision history.", "只有来源未改变时，新转录才会替换当前视图。之前的文字和编辑会保留在修订历史中。")}
               </div>
             )}
+            {!getKey(speechSelection.provider) && <PomeloSignInPrompt t={t} />}
             <div className="modal-actions">
               <Button
                 className="button secondary"
@@ -2340,15 +2328,6 @@ export function MeetingWorkspace({
                   : t("Confirm and send", "确认并发送")}
               </Button>
             </div>
-            {!getKey(speechSelection.provider) && (
-              <a
-                href="#/settings"
-                className="text-button"
-                onClick={() => setConfirmStage(undefined)}
-              >
-                {t("Sign in with Pomelo in Settings first", "请先在设置中使用 Pomelo 登录")}
-              </a>
-            )}
           </div>
         </Modal>
       )}

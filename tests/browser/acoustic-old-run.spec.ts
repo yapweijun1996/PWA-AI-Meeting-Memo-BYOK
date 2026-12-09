@@ -815,6 +815,9 @@ for (const language of ["en", "zh-CN"] as const) {
       await page.keyboard.press("Enter");
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
+      // Technical model details sit behind a "Learn more" disclosure (owner request 2026-12-09); the size stays visible.
+      await expect(dialog.getByText(/102 MB/).first()).toBeVisible();
+      await dialog.locator("summary").filter({ hasText: label("Learn more about the voice model", "了解更多：声音模型") }).click();
       for (const disclosure of ["102 MB", "huggingface.co", "SHA-256", "CC BY-SA 3.0", label("browser details", "浏览器信息"), label("deleted in Settings", "在设置中删除")]) {
         await expect(dialog).toContainText(disclosure);
       }
@@ -877,6 +880,13 @@ for (const language of ["en", "zh-CN"] as const) {
       if (local) {
         await page.keyboard.press(nextItemKey);
         await expect(dialog.getByRole("spinbutton")).toBeFocused();
+      }
+      if (!local) {
+        await page.keyboard.press(nextItemKey);
+        await expect(dialog.locator("summary").filter({ hasText: new RegExp(`^${label("Learn more", "了解更多")}$`) })).toBeFocused();
+        // Signed out: the dialog offers Pomelo sign-in in place instead of sending the person to Settings.
+        await page.keyboard.press(nextItemKey);
+        await expect(dialog.getByRole("button", { name: label("Sign in or sign up with Pomelo", "使用 Pomelo 登录 / 注册") })).toBeFocused();
       }
       await page.keyboard.press(nextItemKey);
       const cancel = dialog.getByRole("button", { name: label("Cancel", "取消"), exact: true });

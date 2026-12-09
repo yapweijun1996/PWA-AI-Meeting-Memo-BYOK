@@ -1,3 +1,4 @@
+import { PomeloSignInPrompt } from "./settings/PomeloAccount";
 import { useState } from "react";
 import { blueprints, type MemoTemplate } from "../domain/memo-templates";
 import { Button, Field } from "../components/controls";
@@ -178,7 +179,7 @@ export function MemoGenerationConfirmation({
       {requestBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(AGENT_REQUEST_LIMIT_MESSAGE, language)}</p>}
       {localRecovery && <p className="memo-confirm-hint">{t("A final response is saved. Recovering validates it locally; no additional provider request is allowed.", "最终回应已保存。恢复时仅在本地校验，不会再发送服务商请求。")}</p>}
       {planBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(planError!, language)}</p>}
-      {missingKey && !localRecovery && <p className="memo-confirm-blocker"><a href="#/settings" className="text-button" onClick={onClose}>{t("Sign in with Pomelo in Settings first", "请先在设置中使用 Pomelo 登录")}</a></p>}
+      {missingKey && !localRecovery && <p className="memo-confirm-blocker"><PomeloSignInPrompt t={t} onNavigate={onClose} /></p>}
       {!localRecovery && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={costAcknowledged} onChange={event => onCostAcknowledged(event.target.checked)} /><span>{t("I understand the selected data will be sent and may incur API charges.", "我了解所选数据将被发送，并可能产生 API 费用。")}</span></label>}
       <div className="modal-actions">
         <Button type="button" className="button secondary" onClick={onClose}>{t("Cancel", "取消")}</Button>

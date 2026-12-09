@@ -139,6 +139,7 @@ for (const short of [true, false]) {
     if (!short) await changeTopbarLanguage(page, "zh-CN");
     await page.getByRole("button", { name: short ? "Transcribe" : "转录", exact: true }).click();
     const dialog = page.getByRole("dialog");
+    await dialog.locator("summary").filter({ hasText: short ? /^Learn more$/ : /^了解更多$/ }).click();
     await expect(dialog.getByText("gpt-transcribe", { exact: true })).toBeVisible();
     await expect(dialog.getByText(short
       ? "This model returns text only. Choose a transcription model that returns speaker labels and timestamps to use automatic voice matching."
@@ -164,7 +165,7 @@ test("chunked transcription confirms before sequential per-part requests and mer
   await page.getByRole("button", { name: "Transcribe", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/^\d+ recording parts$/)).toBeVisible();
-  await expect(dialog.getByText(/Total estimate: Unknown|Total estimate: US\$/)).toBeVisible();
+  await expect(dialog.getByText(/^Total estimate: (About \d+ points|Charged by recording length)/)).toBeVisible();
   await expect(dialog).toContainText("sent one after another through Pomelo");
   await expect(dialog).toContainText("nothing is retried automatically");
   expect(routes.count).toBe(0);

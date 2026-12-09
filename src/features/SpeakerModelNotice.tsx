@@ -9,7 +9,8 @@ export function SpeakerModelNotice({ t, context }: {
   context: "local-analysis" | "transcription";
 }) {
   return (
-    <div>
+    <details className="transcribe-details speaker-model-details">
+      <summary>{t("Learn more about the voice model (about 102 MB)", "了解更多：声音模型（约 102 MB）")}</summary>
       <p>
         {t("If this build does not include the speaker model, confirming voice analysis starts a one-time download (about 102 MB) from huggingface.co, checked against a pinned SHA-256. That host sees your IP address and browser details. The model stays in this browser and can be deleted in Settings.", "如果此版本未内置说话人模型，确认进行声音分析后会从 huggingface.co 一次性下载（约 102 MB），并用固定的 SHA-256 校验。该网站会看到您的 IP 地址和浏览器信息。模型保存在此浏览器中，可在设置中删除。")}
       </p>
@@ -29,6 +30,6 @@ export function SpeakerModelNotice({ t, context }: {
         <br />
         <a className="text-button" href={sources.conversion} target="_blank" rel="noopener noreferrer">{t("Xenova ONNX model card", "Xenova ONNX 模型卡")}</a>
       </details>
-    </div>
+    </details>
   );
 }
