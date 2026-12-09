@@ -18,6 +18,7 @@ import {
 import { saveRecordingAsMeeting } from "./recording-save";
 import { LivePartTranscriber, type LiveSpeechStatus } from "../jobs/live-part-speech";
 import { getKey, getSelection } from "../providers/credentials";
+import { estimateSpeechPoints } from "../pomelo/pricing";
 import type { Meeting } from "../domain/model";
 
 export function formatDuration(ms: number): string {
@@ -47,6 +48,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const [consent, setConsent] = useState(false);
   const signedIn = Boolean(getKey(getSelection("speech").provider));
   const [liveSpeech, setLiveSpeech] = useState(true);
+  const pointsPerHour = estimateSpeechPoints(getSelection("speech").model, 3600);
   const [speechStatus, setSpeechStatus] = useState<LiveSpeechStatus>();
   const transcriber = useRef<LivePartTranscriber | null>(null);
   const [phase, setPhase] = useState<"setup" | "starting" | "live" | "saving">("setup");
@@ -193,7 +195,7 @@ export function Recorder({ onClose, onSaved }: { onClose: () => void; onSaved: (
                     ? t(
                         "Every 5 minutes the finished part is transcribed with your Pomelo AI credit, so the text is almost ready when you stop. Each part is charged once, at the same rate as transcribing afterwards.",
                         "每 5 分钟把录好的一段送去转写，使用你的 Pomelo AI 积分，停止时文字基本就绪。每段只扣一次，费用和会后转写相同。",
-                      )
+                      ) + (pointsPerHour !== null ? t(` About ${pointsPerHour} points per hour.`, `约每小时 ${pointsPerHour} 积分。`) : "")
                     : t("Sign in with Pomelo to transcribe while recording.", "登录 Pomelo 后可边录边转写。")}
                 </small>
               </span>

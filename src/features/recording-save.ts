@@ -4,6 +4,7 @@ import { inspectAudio } from "../audio/files";
 import { attachLongAudio, checkCapacity, requestPersistence } from "../storage/long-audio-store";
 import { markTranscribeAfterSave } from "./recording-handoff";
 import { adoptPartSpeech, type LivePartTranscriber } from "../jobs/live-part-speech";
+import { highlightsFromMarks } from "../domain/highlights";
 import { encodeLevels, type SourceActivity } from "../domain/source-activity";
 import { assembleRecordingParts, deleteRecording, extensionFor, recordingFileName, type AssembledRecording, type RecordingSession } from "../audio/recorder";
 
@@ -53,6 +54,7 @@ async function attachParts(recording: AssembledRecording, meeting: Meeting): Pro
         manifestSha256: manifest.manifestSha256,
       },
       ...sourceActivityFor(session, manifest.manifestSha256),
+      ...highlightsFromMarks(session.marks),
     }),
   );
 }
@@ -82,7 +84,7 @@ export async function saveRecordingAsMeeting(session: RecordingSession, fallback
         lastModified: session.lastWriteAt,
       });
       const info = await inspectAudio(file);
-      meeting.audio = { ...info, ...sourceActivityFor(recording.session, info.hash) };
+      meeting.audio = { ...info, ...sourceActivityFor(recording.session, info.hash), ...highlightsFromMarks(recording.session.marks) };
       saved = await saveMeeting(meeting, file);
     });
   } catch (error) {

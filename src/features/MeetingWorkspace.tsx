@@ -24,6 +24,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  Flag,
   History,
   LoaderCircle,
   Pause,
@@ -75,6 +76,7 @@ import { analyzeExistingMeetingAcoustics, readAcousticOutcome, exportVoiceEvalua
 import { isValidExpectedSpeakerCount, MAX_EXPECTED_SPEAKERS, type AcousticEmbeddingRecord } from "../domain/acoustic-speaker";
 import { analyzeSingleRecordingVoices, singleRecordingFormat } from "../jobs/single-recording-voices";
 import { takeTranscribeAfterSave } from "./recording-handoff";
+import { placeHighlights } from "../domain/highlights";
 import { assertRetainedChunkResults, getChunkedProgress, runChunkedSpeech } from "../jobs/chunked-runner";
 import { WavLmSpeakerEmbeddingProvider } from "../audio/speaker-embedding";
 import { Empty, Modal, Pill } from "../components/ui";
@@ -131,6 +133,8 @@ function ExpectedSpeakerCount({ input, invalid, onChange }: {
   </>;
 }
 
+const NO_HIGHLIGHTS: number[] = [];
+
 export function MeetingWorkspace({
   meeting: m,
   recoveryAtAppLevel = false,
@@ -171,6 +175,8 @@ export function MeetingWorkspace({
   const [expandedGroup, setExpandedGroup] = useState("");
   const [inspectedFragment, setInspectedFragment] = useState("");
   const [measuredAudio, setMeasuredAudio] = useState<{ hash: string; duration: number }>();
+  /** The player's own length for the current single recording, once its metadata has loaded. */
+  const [playerDuration, setPlayerDuration] = useState<{ hash: string; duration: number }>();
   const [url, setUrl] = useState(""),
     [audioMissing, setAudioMissing] = useState(false),
     [chunkManifest, setChunkManifest] = useState<LongAudioManifest>(),
@@ -277,8 +283,10 @@ export function MeetingWorkspace({
   // A recording saved from the in-app recorder opens the transcription confirmation by itself.
   useEffect(() => {
     if (locked || confirmStage || !m.audio || m.segments.length > 0) return;
+    // Wait until the player's measured length is saved; a later save would change the meeting under the request.
+    if (!m.audio.chunked && (playerDuration?.hash !== m.audio.hash || playerDuration.duration !== m.audio.duration || measuredAudio)) return;
     if (takeTranscribeAfterSave(m.id)) void prepareConfirmation("speech");
-  }, [m.id, m.audio, m.segments.length, locked, confirmStage]);
+  }, [m.id, m.audio, m.segments.length, locked, confirmStage, playerDuration, measuredAudio]);
 
   useEffect(() => {
     const changed = () => setProcessing(isProcessingMeeting(m.id));
@@ -1029,6 +1037,21 @@ export function MeetingWorkspace({
   const pageSize = 40;
   const page = Math.min(transcriptPage, Math.max(0, Math.ceil(groups.length / pageSize) - 1));
   const visibleGroups = groups.slice(page * pageSize, (page + 1) * pageSize);
+  const highlights = m.audio?.highlights ?? NO_HIGHLIGHTS;
+  const highlightGroups = useMemo(
+    () => placeHighlights(highlights, groups.map((g) => ({ start: g.segments[0].start, end: g.segments[g.segments.length - 1].end }))),
+    [highlights, groups],
+  );
+  const groupOfHighlight = (at: number) => [...highlightGroups].find(([, marks]) => marks.includes(at))?.[0];
+  function openHighlight(at: number) {
+    const index = groupOfHighlight(at);
+    if (index !== undefined) {
+      setTranscriptPage(Math.floor(index / pageSize));
+      const firstId = groups[index]!.segments[0].id;
+      requestAnimationFrame(() => document.getElementById(`transcript-group-${firstId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+    }
+    if (canPlay) cueRange(at, null);
+  }
   const evidenceHasTime = !!evidence && evidence.start !== null && evidence.end !== null && Number.isFinite(evidence.start) && Number.isFinite(evidence.end) && evidence.start >= 0 && evidence.end > evidence.start;
   const zipBackupLabel = m.audio?.chunked
     ? t("Meeting backup (long audio not included)", "会议备份（不含长录音）")
@@ -1357,7 +1380,21 @@ export function MeetingWorkspace({
           {groups.length ? (
             <div className="transcript-list">
               <p className="small muted">{groups.length} {t("reading groups", "个阅读段落")} · {t("Original fragments remain available", "可查看原始片段")}</p>
-              {visibleGroups.map((group) => {
+              {highlights.length > 0 && (
+                <div className="transcript-highlights" role="group" aria-label={t("Highlights from the recording", "录音时的重点标记")}>
+                  <span className="transcript-highlights-label">
+                    <Icon glyph={Flag} size="compact" />
+                    {t("Highlights", "重点标记")}
+                  </span>
+                  {highlights.map((at) => (
+                    <Button key={at} type="button" className="time-link" onClick={() => openHighlight(at)}>
+                      {formatTime(at)}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {visibleGroups.map((group, visibleIndex) => {
+                const groupMarks = highlightGroups.get(page * pageSize + visibleIndex) ?? [];
                 const first = group.segments[0];
                 const last = group.segments[group.segments.length - 1];
                 const reviewed = group.segments.filter((segment) => segment.reviewed).length;
@@ -1365,7 +1402,11 @@ export function MeetingWorkspace({
                 const inspected = group.segments.find((segment) => segment.id === highlight)
                   ?? group.segments.find((segment) => segment.id === inspectedFragment) ?? first;
                 const neighborName = overlap && matchingOverlapNeighbors(m, inspected, segmentIndexById.get(inspected.id) ?? -1);
-                return <div key={first.id} className="transcript-group">
+                return <div key={first.id} id={`transcript-group-${first.id}`} className={`transcript-group${groupMarks.length ? " has-highlight" : ""}`}>
+                  {groupMarks.length > 0 && <div className="transcript-mark">
+                    <Icon glyph={Flag} size="compact" />
+                    <span>{t("Highlighted while recording", "录音时标记的重点")} · {groupMarks.map(formatTime).join(", ")}</span>
+                  </div>}
                   {group.segments.length > 1 && <div className="transcript-group-summary">
                     <div className="passage-meta">
                       <input type="checkbox" aria-label={t(`Select group of ${group.segments.length} source fragments`, `选择包含 ${group.segments.length} 个来源片段的段落`)}
@@ -2065,6 +2106,7 @@ export function MeetingWorkspace({
               preload="metadata"
               onLoadedMetadata={(e) => {
                 const d = e.currentTarget.duration;
+                if (Number.isFinite(d) && m.audio) setPlayerDuration({ hash: m.audio.hash, duration: d });
                 if (Number.isFinite(d) && !m.audio?.chunked && m.audio && m.audio.duration !== d)
                   setMeasuredAudio({ hash: m.audio.hash, duration: d });
               }}

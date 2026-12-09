@@ -6,7 +6,7 @@ Design: Pomelo project artifact "Memo 会议录音设计" (v0.1, 2026-12-09). Ow
 
 - **Record meeting** (sidebar and library header) opens the recorder. The user confirms everyone knows about the recording, then records from the microphone, or on desktop Chrome/Edge from the microphone plus a shared meeting tab (`getDisplayMedia`, "Share tab audio").
 - One `MediaRecorder` runs over a Web Audio mix (`src/audio/recorder.ts`), 24 kbps, `timeslice` 1 s. Every chunk is written to its own IndexedDB database `meeting-memo-recorder` as it arrives.
-- Pause/resume use `MediaRecorder.pause/resume`, so one file results. Highlights are stored as offsets (not yet shown in the transcript).
+- Pause/resume use `MediaRecorder.pause/resume`, so one file results. Highlights are stored as offsets and saved as `audio.highlights` (seconds, `src/domain/highlights.ts`); the transcript shows them as a jump list and flags the passage that contains each one (or the next passage).
 - Screen Wake Lock is requested while recording. When iOS ends the microphone in the background, the recorder re-opens it on return and re-attaches it to the same mix; the interruption is counted in the UI.
 - Long recordings rotate into self-contained parts (WebM every 30 min, MP4 every 15 min) on one pause-free timeline. A one-part recording under 24 MB is saved as a single file; anything longer becomes a chunked meeting (`format: "webm"` or `"mp4"`, no lead-in) that transcribes part by part with the existing chunked runner and speaker continuity.
 - `src/audio/webm-split.ts` cuts a WebM part into windows of whole clusters, so local voice analysis decodes about a minute at a time (also enables voice analysis for single WebM recordings).

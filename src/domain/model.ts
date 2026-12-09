@@ -6,6 +6,7 @@ import { AgentRouteSchema, resolveAgentRoute } from "./memo-agent-route";
 import { ReferenceVideoSchema, type ReferenceVideo } from "./reference-video";
 import { OverlapEvidenceSchema } from "./overlap-evidence";
 import { SourceActivitySchema } from "./source-activity";
+import { HighlightsSchema } from "./highlights";
 // A synthesis can cite up to five extraction facts, each with up to 100 sources.
 export const MAX_MEMO_ITEM_SOURCES = 500;
 export const MAX_JOBS = 400;
@@ -282,6 +283,7 @@ const AudioSchema = z.object({
   chunked: ChunkedAudioSchema.optional(),
   overlapEvidence: OverlapEvidenceSchema.optional(),
   sourceActivity: SourceActivitySchema.optional(),
+  highlights: HighlightsSchema.optional(),
 }).strict().superRefine((audio, context) => {
   const evidence = audio.overlapEvidence;
   if (evidence && (audio.hash !== evidence.audioSha256 || audio.duration === null ||
