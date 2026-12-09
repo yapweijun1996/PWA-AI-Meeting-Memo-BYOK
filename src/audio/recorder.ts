@@ -31,7 +31,11 @@ export type RecordingSession = {
 /** Start and length on the recording's own (pause-free) timeline. A part still recording has no durationMs. */
 export type RecordingPart = { index: number; startMs: number; durationMs?: number };
 
-type Chunk = { sessionId: string; seq: number; data: Blob; part?: number };
+/**
+ * Audio is stored as bytes: WebKit refuses Blobs in IndexedDB in some contexts (Private Browsing, some embedded
+ * views). Chunks written by earlier versions may still be Blobs.
+ */
+type Chunk = { sessionId: string; seq: number; data: ArrayBuffer | Blob; part?: number };
 
 /**
  * A transcription request sent while recording, for one finished part. It is matched to the saved meeting by the
@@ -217,7 +221,8 @@ async function assemblePart(session: RecordingSession, type: string, part: Recor
   const durationMs = part.durationMs ?? Math.max(0, session.activeMs - part.startMs);
   if (extensionFor(type) === "webm" && durationMs > 0) {
     // Assumes the default 1 ms TimecodeScale that browsers write; the header sits in the part's first chunk.
-    const fixed = withWebmDuration(new Uint8Array(await data[0]!.arrayBuffer()), Math.round(durationMs));
+    const first = data[0]!;
+    const fixed = withWebmDuration(new Uint8Array(first instanceof Blob ? await first.arrayBuffer() : first), Math.round(durationMs));
     if (fixed) data[0] = new Blob([fixed as BlobPart], { type });
   }
   return { blob: new Blob(data, { type }), startSeconds: part.startMs / 1000, durationSeconds: durationMs / 1000 };
@@ -611,9 +616,11 @@ export class MeetingRecorder {
     const snapshot = this.snapshot();
     this.writes = this.writes.then(async () => {
       try {
+        // Read the bytes before the transaction opens: an await inside it would let it commit early.
+        const bytes = await data.arrayBuffer();
         const tx = (await db()).transaction(["sessions", "chunks"], "readwrite");
         await Promise.all([
-          tx.objectStore("chunks").put({ sessionId: snapshot.id, seq, data, part }),
+          tx.objectStore("chunks").put({ sessionId: snapshot.id, seq, data: bytes, part }),
           tx.objectStore("sessions").put(snapshot),
           tx.done,
         ]);
