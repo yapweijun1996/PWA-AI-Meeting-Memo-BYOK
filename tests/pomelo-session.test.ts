@@ -51,7 +51,7 @@ describe("Pomelo sign-in session", () => {
     expect(session.getPomeloToken()).toBe("");
     await session.beginPomeloSignIn();
     const authorize = new URL(env.loc.assigned);
-    expect(authorize.origin + authorize.pathname).toBe("https://app.pomelostem.com/oauth/authorize");
+    expect(authorize.origin + authorize.pathname).toBe("https://app.pomelostem.com/apps/meeting-memo/oauth/authorize");
     expect(authorize.searchParams.get("client_id")).toBe("meeting-memo");
     expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authorize.searchParams.get("resource")).toBe("https://app.pomelostem.com/apps/meeting-memo");
@@ -90,7 +90,7 @@ describe("Pomelo sign-in session", () => {
     await session.signOutPomelo();
     expect(session.getPomeloToken()).toBe("");
     expect(env.store.has("meeting-memo:pomelo-session-v1")).toBe(false);
-    expect(env.calls.at(-1)!.url).toBe("https://app.pomelostem.com/oauth/revoke");
+    expect(env.calls.at(-1)!.url).toBe("https://app.pomelostem.com/apps/meeting-memo/oauth/revoke");
   });
 
   it("falls back to an explicit token only when signed out", async () => {
@@ -142,7 +142,7 @@ describe("embedded Pomelo token sources", () => {
     expect(win.open).toHaveBeenCalledOnce();
     expect(await result).toBe("started");
     const authorize = new URL(popup.location.replace.mock.calls[0][0]);
-    expect(authorize.href).toMatch(/^https:\/\/app\.pomelostem\.com\/oauth\/authorize\?/);
+    expect(authorize.href).toMatch(/^https:\/\/app\.pomelostem\.com\/apps\/meeting-memo\/oauth\/authorize\?/);
     expect(authorize.searchParams.get("redirect_uri")).toBe("https://memo.pomelostem.com/");
     expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
     expect(popup.sessionStorage.setItem).toHaveBeenCalledOnce();

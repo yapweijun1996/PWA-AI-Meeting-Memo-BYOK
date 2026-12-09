@@ -86,7 +86,7 @@ export function pomeloBearer(fallback = ""): string {
 }
 
 async function authorizeUrl({ verifier, state }: PendingSignIn) {
-  const url = new URL(`${POMELO_ISSUER}/oauth/authorize`);
+  const url = new URL(`${POMELO_ISSUER}/apps/${POMELO_APP_ID}/oauth/authorize`);
   url.search = new URLSearchParams({
     response_type: "code",
     client_id: POMELO_APP_ID,
@@ -136,7 +136,7 @@ export async function beginPomeloSignIn(): Promise<"started" | "popup-blocked"> 
 }
 
 async function tokenRequest(body: Record<string, string>) {
-  const response = await fetch(`${POMELO_ISSUER}/oauth/token`, {
+  const response = await fetch(`${POMELO_ISSUER}/apps/${POMELO_APP_ID}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: POMELO_APP_ID, resource, ...body }),
@@ -282,7 +282,7 @@ export async function signOutPomelo() {
   const refreshToken = memory.tokens?.refreshToken;
   write({});
   if (refreshToken && !POMELO_MOCK)
-    await fetch(`${POMELO_ISSUER}/oauth/revoke`, {
+    await fetch(`${POMELO_ISSUER}/apps/${POMELO_APP_ID}/oauth/revoke`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token: refreshToken, client_id: POMELO_APP_ID }),
