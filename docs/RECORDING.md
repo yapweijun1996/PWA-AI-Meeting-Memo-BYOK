@@ -8,13 +8,17 @@ Design: Pomelo project artifact "Memo 会议录音设计" (v0.1, 2026-12-09). Ow
 - One `MediaRecorder` runs over a Web Audio mix (`src/audio/recorder.ts`), 24 kbps, `timeslice` 1 s. Every chunk is written to its own IndexedDB database `meeting-memo-recorder` as it arrives.
 - Pause/resume use `MediaRecorder.pause/resume`, so one file results. Highlights are stored as offsets (not yet shown in the transcript).
 - Screen Wake Lock is requested while recording. When iOS ends the microphone in the background, the recorder re-opens it on return and re-attaches it to the same mix; the interruption is counted in the UI.
-- Stop assembles the chunks into one file, inserts a WebM Duration (Chrome writes none), and creates a meeting through the normal attach path (`src/features/recording-save.ts`). The recorder copy is deleted afterwards.
+- Long recordings rotate into self-contained parts (WebM every 30 min, MP4 every 15 min) on one pause-free timeline. A one-part recording under 24 MB is saved as a single file; anything longer becomes a chunked meeting (`format: "webm"` or `"mp4"`, no lead-in) that transcribes part by part with the existing chunked runner and speaker continuity.
+- `src/audio/webm-split.ts` cuts a WebM part into windows of whole clusters, so local voice analysis decodes about a minute at a time (also enables voice analysis for single WebM recordings).
+- Stop assembles each part's chunks into a file, inserts a WebM Duration (Chrome writes none), and creates a meeting through the normal attach path (`src/features/recording-save.ts`). The recorder copy is deleted afterwards.
 - On start-up, a session still marked "recording" with no write for 5 s is offered for recovery: save as meeting, later, or discard (two-step confirm).
 
 ## Known limits
 
 - iOS/iPadOS web apps cannot record in the background or with the screen locked. Keep the app in front.
 - Tab audio needs desktop Chrome or Edge; Safari and phones record the microphone only.
-- A Chrome WebM recording above 24 MB (about two hours at 24 kbps) cannot yet be split for transcription; the long-import splitter supports MP3 and MP4 only.
+- Safari MP4 parts use the existing MP4 path; local voice analysis on them is unverified (no WebKit in the cloud test environment).
+- Imported WebM files above 24 MB are still not split (only recorder parts are).
+- Not yet built: separate "me / others" tracks for tab recordings, near-live transcription during recording.
 - Recovery saves the recording; continuing the same recording after a crash is not offered yet.
-- Verified: unit tests (`tests/recorder.test.ts`) and headless Chromium with a fake microphone (record, pause, resume, highlight, stop and save; reload mid-recording and recover). Not yet verified on a physical iPhone.
+- Verified: unit tests (`tests/recorder.test.ts`, `tests/webm-split.test.ts`), headless Chromium: 3-part recording saved, played across part boundaries and seeked; WebM acoustic window decodes 4.0 s at 16 kHz; and headless Chromium with a fake microphone (record, pause, resume, highlight, stop and save; reload mid-recording and recover). Not yet verified on a physical iPhone.

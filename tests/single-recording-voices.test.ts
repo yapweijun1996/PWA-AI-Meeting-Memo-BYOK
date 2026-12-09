@@ -227,11 +227,12 @@ describe("local voice check for a single MP3", () => {
     const provider = sequenceProvider([]);
     await expect(analyzeSingleRecordingVoices(saved, { provider, consent: false })).rejects.toThrow(/consent/i);
     const wav = { ...saved, audio: { ...saved.audio!, name: "talk.wav", type: "audio/wav" } };
-    await expect(analyzeSingleRecordingVoices(wav, { provider, consent: true })).rejects.toThrow(/MP3 and M4A/);
+    await expect(analyzeSingleRecordingVoices(wav, { provider, consent: true })).rejects.toThrow(/MP3, M4A\/MP4 and WebM/);
     const tampered = { ...saved, audio: { ...saved.audio!, hash: "b".repeat(64) } };
     await expect(analyzeSingleRecordingVoices(tampered, { provider, consent: true })).rejects.toThrow(/does not match/);
     expect(singleRecordingFormat({ name: "x.m4a", type: "" })).toBe("mp4");
     expect(singleRecordingFormat({ name: "x.bin", type: "audio/mpeg" })).toBe("mp3");
+    expect(singleRecordingFormat({ name: "recording.webm", type: "audio/webm" })).toBe("webm");
     await deleteMeeting(meetingId);
     (await db()).close();
   });

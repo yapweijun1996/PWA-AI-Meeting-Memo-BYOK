@@ -72,7 +72,7 @@ interface RecoveryOptions {
   segments: readonly Segment[];
   originals: readonly Segment[];
   parts: readonly AcousticSourcePart[];
-  format: "mp3" | "mp4";
+  format: "mp3" | "mp4" | "webm";
   readPart: (index: number) => Promise<ArrayBuffer>;
   provider: BrowserSpeakerEmbeddingProvider;
   signal?: AbortSignal;

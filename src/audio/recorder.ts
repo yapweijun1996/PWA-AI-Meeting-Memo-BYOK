@@ -1,7 +1,8 @@
-// In-app meeting recorder (P1, single device).
+// In-app meeting recorder (single device).
 // Every second of audio is written to IndexedDB as it arrives, so a crash, reload or power loss loses at most
 // about a second. The recorder runs one MediaRecorder over a Web Audio mix, so sources can be re-attached
-// (a microphone that iOS interrupted, a meeting tab on desktop) without splitting the file.
+// (a microphone that iOS interrupted, a meeting tab on desktop) without splitting the file. Long recordings are
+// rotated into self-contained parts so every part fits one transcription request.
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 export type RecordingSource = "mic" | "tab";
@@ -20,9 +21,14 @@ export type RecordingSession = {
   activeMs: number;
   marks: number[];
   events: RecordingEvent[];
+  /** Self-contained files of one recording. Sessions from before parts existed have none: one part. */
+  parts?: RecordingPart[];
 };
 
-type Chunk = { sessionId: string; seq: number; data: Blob };
+/** Start and length on the recording's own (pause-free) timeline. A part still recording has no durationMs. */
+export type RecordingPart = { index: number; startMs: number; durationMs?: number };
+
+type Chunk = { sessionId: string; seq: number; data: Blob; part?: number };
 
 interface RecorderDb extends DBSchema {
   sessions: { key: string; value: RecordingSession };
@@ -47,6 +53,10 @@ const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2",
 // Speech at 24 kbps keeps a WebM recording under the 24 MB single-request size for about two hours.
 const AUDIO_BITS_PER_SECOND = 24_000;
 const TIMESLICE_MS = 1000;
+/** Part length: 30 min of 24 kbps WebM is about 5.4 MB; MP4 (Safari) may ignore the bitrate, so its parts are shorter. */
+export function partLengthMs(mimeType: string): number {
+  return extensionFor(mimeType) === "webm" ? 30 * 60_000 : 15 * 60_000;
+}
 /** A session with no write for this long is not being recorded by any open tab. */
 const STALE_AFTER_MS = 5000;
 
@@ -141,21 +151,39 @@ export async function findUnfinishedRecordings(now = Date.now()): Promise<Record
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
-export async function assembleRecording(sessionId: string): Promise<File> {
+export type AssembledPart = { index: number; blob: Blob; startSeconds: number; durationSeconds: number };
+export type AssembledRecording = { session: RecordingSession; type: string; parts: AssembledPart[] };
+
+/** Every part of a recording as a playable file, in order, with its place on the recording's timeline. */
+export async function assembleRecordingParts(sessionId: string): Promise<AssembledRecording> {
   const database = await db();
   const session = await database.get("sessions", sessionId);
   if (!session) throw new Error("This recording is no longer on this device.");
   const chunks = (await database.getAllFromIndex("chunks", "bySession", sessionId)).sort((a, b) => a.seq - b.seq);
   if (!chunks.length) throw new Error("This recording has no saved audio.");
   const type = session.mimeType.split(";")[0] || "audio/webm";
-  const parts: Blob[] = chunks.map((c) => c.data);
-  if (extensionFor(type) === "webm" && session.activeMs > 0) {
-    // Assumes the default 1 ms TimecodeScale that browsers write; the header sits in the first chunk.
-    const first = new Uint8Array(await parts[0]!.arrayBuffer());
-    const fixed = withWebmDuration(first, Math.round(session.activeMs));
-    if (fixed) parts[0] = new Blob([fixed as BlobPart], { type });
+  const declared = session.parts?.length ? session.parts : [{ index: 0, startMs: 0 }];
+  const parts: AssembledPart[] = [];
+  for (const part of declared) {
+    const data = chunks.filter((c) => (c.part ?? 0) === part.index).map((c) => c.data);
+    if (!data.length) continue;
+    const durationMs = part.durationMs ?? Math.max(0, session.activeMs - part.startMs);
+    if (extensionFor(type) === "webm" && durationMs > 0) {
+      // Assumes the default 1 ms TimecodeScale that browsers write; the header sits in the part's first chunk.
+      const fixed = withWebmDuration(new Uint8Array(await data[0]!.arrayBuffer()), Math.round(durationMs));
+      if (fixed) data[0] = new Blob([fixed as BlobPart], { type });
+    }
+    parts.push({ index: parts.length, blob: new Blob(data, { type }), startSeconds: part.startMs / 1000, durationSeconds: durationMs / 1000 });
   }
-  return new File(parts, recordingFileName(session.startedAt, session.mimeType), {
+  if (!parts.length) throw new Error("This recording has no saved audio.");
+  return { session, type, parts };
+}
+
+/** A one-part recording as a single file. */
+export async function assembleRecording(sessionId: string): Promise<File> {
+  const { session, type, parts } = await assembleRecordingParts(sessionId);
+  if (parts.length !== 1) throw new Error("This recording has several parts.");
+  return new File([parts[0]!.blob], recordingFileName(session.startedAt, session.mimeType), {
     type,
     lastModified: session.lastWriteAt,
   });
@@ -194,6 +222,11 @@ export class MeetingRecorder {
   private micNode: MediaStreamAudioSourceNode | null = null;
   private tabStream: MediaStream | null = null;
   private seq = 0;
+  private stream!: MediaStream;
+  private mimeChoice = "";
+  private part = 0;
+  private rotating: Promise<void> | null = null;
+  private rotationTimer: ReturnType<typeof setInterval> | null = null;
   private writes: Promise<void> = Promise.resolve();
   private activeSince: number | null = null;
   /** Recorded time banked before the current unpaused stretch. */
@@ -205,10 +238,10 @@ export class MeetingRecorder {
   private readonly onVisibility = () => void this.handleVisibility();
   private readonly levelBuffer = new Uint8Array(512);
 
-  private constructor(private readonly onChange: () => void) {}
+  private constructor(private readonly onChange: () => void, private readonly partMs?: number) {}
 
-  static async start(options: { title: string; includeTab: boolean; onChange: () => void }): Promise<MeetingRecorder> {
-    const r = new MeetingRecorder(options.onChange);
+  static async start(options: { title: string; includeTab: boolean; onChange: () => void; partMs?: number }): Promise<MeetingRecorder> {
+    const r = new MeetingRecorder(options.onChange, options.partMs);
     await r.begin(options.title, options.includeTab);
     return r;
   }
@@ -274,20 +307,50 @@ export class MeetingRecorder {
       activeMs: 0,
       marks: [],
       events: [],
+      parts: [{ index: 0, startMs: 0 }],
     };
     await (await db()).put("sessions", this.session);
-    this.recorder = new MediaRecorder(recordStream, {
-      ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
-    });
+    this.stream = recordStream;
+    this.mimeChoice = mimeType;
+    this.recorder = this.startPart(0);
     if (this.recorder.mimeType) this.session.mimeType = this.recorder.mimeType;
-    this.recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size) this.persist(event.data);
-    });
-    this.recorder.start(TIMESLICE_MS);
     this.activeSince = performance.now();
+    this.rotationTimer = setInterval(() => void this.rotateIfDue(), 1000);
     document.addEventListener("visibilitychange", this.onVisibility);
     await this.acquireWakeLock();
+    this.onChange();
+  }
+
+  private startPart(part: number): MediaRecorder {
+    const recorder = new MediaRecorder(this.stream, {
+      ...(this.mimeChoice ? { mimeType: this.mimeChoice } : {}),
+      audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+    });
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size) this.persist(event.data, part);
+    });
+    recorder.start(TIMESLICE_MS);
+    return recorder;
+  }
+
+  /** Close the current part and open the next on the same mix, so every part fits one transcription request. */
+  private async rotateIfDue() {
+    if (this.stopped || this.rotating || this.recorder.state !== "recording") return;
+    const parts = this.session.parts!;
+    const current = parts[parts.length - 1]!;
+    const now = this.activeMs();
+    if (now - current.startMs < (this.partMs ?? partLengthMs(this.session.mimeType))) return;
+    const old = this.recorder;
+    const closed = new Promise<void>((resolve) => old.addEventListener("stop", () => resolve(), { once: true }));
+    current.durationMs = Math.round(now - current.startMs);
+    this.part += 1;
+    parts.push({ index: this.part, startMs: current.startMs + current.durationMs });
+    // Start the next part first: a gap of a few milliseconds is better than losing the tail of the old part.
+    this.recorder = this.startPart(this.part);
+    old.stop();
+    this.rotating = closed.then(() => undefined);
+    await this.rotating;
+    this.rotating = null;
     this.onChange();
   }
 
@@ -355,17 +418,23 @@ export class MeetingRecorder {
     this.onChange();
   }
 
-  private persist(data: Blob) {
+  private persist(data: Blob, part: number) {
     const seq = this.seq++;
     this.session.bytes += data.size;
     this.session.chunks = this.seq;
     this.session.lastWriteAt = Date.now();
-    const snapshot = { ...this.session, activeMs: this.activeMs(), marks: [...this.session.marks], events: [...this.session.events] };
+    const snapshot = {
+      ...this.session,
+      activeMs: this.activeMs(),
+      marks: [...this.session.marks],
+      events: [...this.session.events],
+      parts: this.session.parts?.map((p) => ({ ...p })),
+    };
     this.writes = this.writes.then(async () => {
       try {
         const tx = (await db()).transaction(["sessions", "chunks"], "readwrite");
         await Promise.all([
-          tx.objectStore("chunks").put({ sessionId: snapshot.id, seq, data }),
+          tx.objectStore("chunks").put({ sessionId: snapshot.id, seq, data, part }),
           tx.objectStore("sessions").put(snapshot),
           tx.done,
         ]);
@@ -434,6 +503,8 @@ export class MeetingRecorder {
   async stop(): Promise<RecordingSession> {
     if (!this.stopped) {
       this.stopped = true;
+      if (this.rotationTimer) clearInterval(this.rotationTimer);
+      await this.rotating;
       const done = new Promise<void>((resolve) => this.recorder.addEventListener("stop", () => resolve(), { once: true }));
       if (this.recorder.state !== "inactive") this.recorder.stop();
       else this.recorder.dispatchEvent(new Event("stop"));
@@ -441,6 +512,8 @@ export class MeetingRecorder {
       this.bankedMs = this.activeMs();
       this.session.activeMs = this.bankedMs;
       this.activeSince = null;
+      const last = this.session.parts?.[this.session.parts.length - 1];
+      if (last) last.durationMs = Math.round(this.bankedMs - last.startMs);
       await this.writes;
       this.session.status = "stopped";
       await (await db()).put("sessions", { ...this.session });

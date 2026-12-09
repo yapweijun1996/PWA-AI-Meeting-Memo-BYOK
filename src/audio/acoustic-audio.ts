@@ -2,11 +2,12 @@ import { mixToMono } from "./wav";
 import type { AcousticSampleWindow, AcousticSourcePart } from "../domain/acoustic-speaker";
 import { planMp3Split, readMp3Chunk } from "./mp3-split";
 import { planMp4Split, readMp4Chunk } from "./mp4-split";
+import { parseWebm, planWebmWindows, readWebmWindow } from "./webm-split";
 
 export interface AcousticDecodeOptions {
   createContext?: () => AudioContext;
   signal?: AbortSignal;
-  format: "mp3" | "mp4";
+  format: "mp3" | "mp4" | "webm";
 }
 
 function abortIfRequested(signal?: AbortSignal): void {
@@ -79,11 +80,11 @@ async function boundedEncodedWindow(
   bytes: ArrayBuffer,
   chunk: AcousticSourcePart,
   sample: AcousticSampleWindow,
-  format: "mp3" | "mp4",
+  format: "mp3" | "mp4" | "webm",
   signal?: AbortSignal,
 ): Promise<{ bytes: ArrayBuffer; startSeconds: number }> {
   abortIfRequested(signal);
-  const source = new Blob([bytes], { type: format === "mp3" ? "audio/mpeg" : "audio/mp4" });
+  const source = new Blob([bytes], { type: format === "mp3" ? "audio/mpeg" : format === "webm" ? "audio/webm" : "audio/mp4" });
   const sourceStart = chunk.ownStartSeconds - chunk.leadInSeconds;
   const findWindow = <T extends { ownStartSeconds: number; ownDurationSeconds: number; leadInSeconds: number }>(windows: readonly T[]): T => {
     const window = windows.find((candidate) => {
@@ -94,6 +95,17 @@ async function boundedEncodedWindow(
     if (!window) throw new Error("No independently decodable audio window contains the selected acoustic sample.");
     return window;
   };
+  if (format === "webm") {
+    // A recorder part is a whole WebM file; cut a window of whole clusters so only about a minute is decoded.
+    const all = new Uint8Array(bytes);
+    const layout = parseWebm(all, chunk.leadInSeconds + chunk.ownDurationSeconds);
+    const window = findWindow(planWebmWindows(layout, 60, 4));
+    abortIfRequested(signal);
+    return {
+      bytes: await readWebmWindow(all, layout, window).arrayBuffer(),
+      startSeconds: sourceStart + window.ownStartSeconds - window.leadInSeconds,
+    };
+  }
   if (format === "mp3") {
     const plan = await planMp3Split(source, {
       targetSeconds: 60,

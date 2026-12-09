@@ -16,7 +16,7 @@ export interface ChunkMeta {
 export interface LongAudioManifest {
   meetingId: string;
   identityVersion?: 2;
-  format: "mp3" | "mp4";
+  format: "mp3" | "mp4" | "webm";
   mimeType: string;
   totalSeconds: number;
   sampleRate: number;
@@ -37,7 +37,7 @@ const ChunkMetaSchema = z.object({
 const ManifestSchema = z.object({
   meetingId: z.string().min(1),
   identityVersion: z.literal(2).optional(),
-  format: z.enum(["mp3", "mp4"]),
+  format: z.enum(["mp3", "mp4", "webm"]),
   mimeType: z.string().min(1),
   totalSeconds: z.number().finite().nonnegative(),
   sampleRate: z.number().finite().positive(),
@@ -146,7 +146,7 @@ async function deleteStagingRows(stagingId: string): Promise<void> {
 
 type LongAudioInput = {
   meetingId: string;
-  format: "mp3" | "mp4";
+  format: "mp3" | "mp4" | "webm";
   mimeType: string;
   totalSeconds: number;
   sampleRate: number;

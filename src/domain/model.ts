@@ -266,7 +266,7 @@ export const MemoPipelineSchema = z
  */
 export const MAX_MEETING_JSON_BYTES = 64 * 1024 * 1024;
 const ChunkedAudioSchema = z.object({
-  format: z.enum(["mp3", "mp4"]),
+  format: z.enum(["mp3", "mp4", "webm"]),
   chunkCount: z.number().int().min(1).max(2000),
   totalSeconds: z.number().finite().positive(),
   manifestSha256: z.string().regex(/^[a-f0-9]{64}$/),

@@ -43,11 +43,12 @@ export interface SingleRecordingVoiceSummary {
 }
 
 /** A recording that fits one provider request is a single "part" with no lead-in. */
-export function singleRecordingFormat(audio: { name: string; type: string }): "mp3" | "mp4" | undefined {
+export function singleRecordingFormat(audio: { name: string; type: string }): "mp3" | "mp4" | "webm" | undefined {
   const extension = audio.name.toLowerCase().split(".").pop() ?? "";
   const mime = audio.type.toLowerCase().split(";")[0]?.trim() ?? "";
   if (["mp3", "mpeg", "mpga"].includes(extension) || ["audio/mpeg", "audio/mp3", "audio/mpga"].includes(mime)) return "mp3";
   if (["m4a", "mp4"].includes(extension) || ["audio/mp4", "audio/x-m4a", "audio/m4a"].includes(mime)) return "mp4";
+  if (extension === "webm" || mime === "audio/webm") return "webm";
   return undefined;
 }
 
@@ -76,7 +77,7 @@ export async function analyzeSingleRecordingVoices(
   if (!audio?.present || audio.chunked) throw new Error("This meeting has no single recording for local voice analysis.");
   const format = singleRecordingFormat(audio);
   if (!format) {
-    throw new Error("Local voice detection supports MP3 and M4A/MP4 recordings. Convert the recording or keep the provider's speaker labels.");
+    throw new Error("Local voice detection supports MP3, M4A/MP4 and WebM recordings. Convert the recording or keep the provider's speaker labels.");
   }
   const blob = await getAudio(meeting.id);
   if (!blob) throw new Error("Attach the original recording before local voice analysis.");

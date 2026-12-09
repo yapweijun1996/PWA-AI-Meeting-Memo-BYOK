@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MeetingRecorder,
   assembleRecording,
+  assembleRecordingParts,
   deleteRecording,
   extensionFor,
   findUnfinishedRecordings,
@@ -133,6 +134,24 @@ describe("MeetingRecorder", () => {
     const stopped = await recorder.stop();
     expect(stopped.status).toBe("stopped");
     expect((await findUnfinishedRecordings(Date.now() + 10_000)).some((s) => s.id === recorder.id)).toBe(false);
+    await deleteRecording(recorder.id);
+  });
+
+  it("rotates a long recording into self-contained parts on one timeline", async () => {
+    const recorder = await MeetingRecorder.start({ title: "Long", includeTab: false, onChange: () => undefined, partMs: 1 });
+    const first = lastRecorder!;
+    first.emit("p0");
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(lastRecorder).not.toBe(first);
+    expect(first.state).toBe("inactive");
+    lastRecorder!.emit("p1");
+    await flush();
+    const session = await recorder.stop();
+    expect(session.parts?.map((p) => p.index)).toEqual([0, 1]);
+    expect(session.parts![1]!.startMs).toBe(session.parts![0]!.durationMs);
+    const assembled = await assembleRecordingParts(recorder.id);
+    expect(await Promise.all(assembled.parts.map((p) => p.blob.text()))).toEqual(["p0", "p1"]);
+    await expect(assembleRecording(recorder.id)).rejects.toThrow(/several parts/);
     await deleteRecording(recorder.id);
   });
 
