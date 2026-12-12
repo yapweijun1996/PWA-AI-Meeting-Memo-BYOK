@@ -1,3 +1,5 @@
+import { openDB } from "idb";
+
 // Multi-device recording sessions: one host and any number of guest phones record the same meeting.
 // The shape follows Pomelo tickets TK-1547 (session + join API) and TK-1546 (temporary upload relay).
 // Until those ship, a local mock stands in; it keeps sessions in this browser (shared between tabs) and
@@ -27,6 +29,10 @@ export interface RecordingSessionApi {
   time(sessionId: string): Promise<number>;
   /** Declares a finished part and uploads it. */
   uploadPart(sessionId: string, part: Omit<SessionPart, "bytes"> & { blob: Blob }): Promise<void>;
+  /** Every declared part of the session (host only on the real service). */
+  listParts(sessionId: string): Promise<SessionPart[]>;
+  /** The audio of one part, through a short-lived download link on the real service. */
+  downloadPart(sessionId: string, deviceId: string, index: number): Promise<Blob>;
   end(sessionId: string): Promise<void>;
 }
 
@@ -38,6 +44,13 @@ export function multiDevicePreview(search = typeof location === "undefined" ? ""
 export function joinUrlFor(code: string, origin = location.origin + location.pathname): string {
   return `${origin}?preview=multidevice#/join/${code}`;
 }
+
+// The mock keeps part audio in IndexedDB so the host tab can read what a guest tab uploaded (same browser only).
+const MOCK_DB = "meeting-memo-mock-relay";
+function mockBlobs() {
+  return openDB<{ parts: { key: string; value: ArrayBuffer } }>(MOCK_DB, 1, { upgrade: (d) => void d.createObjectStore("parts") });
+}
+const partKey = (sessionId: string, deviceId: string, index: number) => `${sessionId}/${deviceId}/${index}`;
 
 const STORE_KEY = "meeting-memo:mock-recording-sessions-v1";
 type Store = Record<string, RecordingSessionInfo>;
@@ -109,17 +122,31 @@ export const mockSessionApi: RecordingSessionApi = {
     return Date.now();
   },
   async uploadPart(sessionId, part) {
+    let pendingBlob: Blob | undefined;
     update(sessionId, (s) => {
       if (s.state !== "open") throw new Error("The host has ended this recording.");
       if (s.parts.some((p) => p.deviceId === part.deviceId && p.index === part.index)) return;
       const { blob, ...meta } = part;
       s.parts.push({ ...meta, bytes: blob.size });
+      pendingBlob = blob;
       const device = s.devices.find((d) => d.id === part.deviceId);
       if (device) {
         device.parts += 1;
         device.lastSeen = Date.now();
       }
     });
+    if (pendingBlob) await (await mockBlobs()).put("parts", await pendingBlob.arrayBuffer(), partKey(sessionId, part.deviceId, part.index));
+  },
+  async listParts(sessionId) {
+    const session = read()[sessionId];
+    if (!session) throw new Error("This recording session no longer exists.");
+    return [...session.parts].sort((a, b) => a.startedAtServerMs - b.startedAtServerMs);
+  },
+  async downloadPart(sessionId, deviceId, index) {
+    const part = read()[sessionId]?.parts.find((p) => p.deviceId === deviceId && p.index === index);
+    const bytes = part && (await (await mockBlobs()).get("parts", partKey(sessionId, deviceId, index)));
+    if (!part || !bytes) throw new Error("This part is not available.");
+    return new Blob([bytes], { type: part.mime });
   },
   async end(sessionId) {
     update(sessionId, (s) => {

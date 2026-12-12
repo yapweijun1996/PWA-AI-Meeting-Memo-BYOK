@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { joinUrlFor, measureClockOffset, mockSessionApi, multiDevicePreview, type RecordingSessionApi } from "../src/multidevice/session-api";
 import { qrPath } from "../src/multidevice/qr";
@@ -24,6 +25,9 @@ describe("multi-device recording session (mock service)", () => {
     const part = { deviceId: guest.deviceId, index: 0, startedAtServerMs: 1, durationMs: 300_000, sha256: "a".repeat(64), mime: "audio/webm", blob: new Blob(["abc"]) };
     await mockSessionApi.uploadPart(host.session.id, part);
     await mockSessionApi.uploadPart(host.session.id, part);
+    expect(await mockSessionApi.listParts(host.session.id)).toEqual([expect.objectContaining({ deviceId: guest.deviceId, index: 0, bytes: 3 })]);
+    expect(await (await mockSessionApi.downloadPart(host.session.id, guest.deviceId, 0)).text()).toBe("abc");
+    await expect(mockSessionApi.downloadPart(host.session.id, guest.deviceId, 7)).rejects.toThrow(/not available/);
     const seen = await mockSessionApi.get(host.session.id, host.deviceId);
     expect(seen.devices.map((d) => [d.role, d.name, d.parts])).toEqual([["host", "Host", 0], ["guest", "Ann", 1]]);
     expect(seen.parts).toEqual([expect.objectContaining({ index: 0, bytes: 3 })]);
