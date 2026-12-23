@@ -26,7 +26,7 @@ Read [AGENTS.md](AGENTS.md) for shared rules and [README.md](README.md) and [pro
 
 | Task | Read |
 | --- | --- |
-| Common UI, appearance or navigation | [UI components](docs/UI-COMPONENTS.md) and [architecture's SSOT section](docs/ARCHITECTURE.md#ssot-design-system-protocol). Search `Locked design decisions` in AGENTS.md before changing UI. |
+| Common UI, appearance or navigation | [UI components](docs/UI-COMPONENTS.md) and [architecture's SSOT section](docs/ARCHITECTURE.md#ssot-design-system-protocol). Read [locked UI decisions](docs/decisions/ui-locked.md) and search `Locked design decisions` in AGENTS.md before changing UI. |
 | Capture, interruptions, live parts or multi-device preview | [Recording](docs/RECORDING.md). Search `Transcribe while recording`, `On start-up`, or `Multi-device recording`. |
 | Playback, speaker review or audio timing | [Product requirements → Review speakers](docs/PRODUCT.md#4-review-speakers) and [playback performance](docs/PLAYBACK-PERFORMANCE.md). In architecture, search `Playback synchronization boundary`. |
 | Automatic voice continuity or model assets | Start with [speaker handoff §4](docs/HANDOFF.md#4-how-it-works) and search `Code map` and `Risks and blockers`. Read [acoustic continuity](docs/ACOUSTIC-SPEAKER-CONTINUITY.md) and [speaker asset delivery](docs/DEPLOYMENT.md#local-speaker-model-assets) for the affected path. |
@@ -48,4 +48,4 @@ Read [AGENTS.md](AGENTS.md) for shared rules and [README.md](README.md) and [pro
 
 The optional Pomelo OS embedded mode relies on its host bridge. The multi-device preview uses a same-browser mock. The provisional network adapter would need a recording-session service, Turnstile and signed object storage before it can support real devices. [Pomelo integration](docs/POMELO-INTEGRATION.md#embedded-mode) · [Recording preview](docs/RECORDING.md#multi-device-recording-preview)
 
-The KB-MCP memory and skill instructions in AGENTS.md require an authenticated connection and access to the relevant private registry or knowledge base. That access is optional for a new owner. The repository contains the orientation, rules, code and checks used for local work. Production access to the issuer, credit account, DNS, hosting and release environments must be arranged separately for the new owner.
+Repository files are the authority for project decisions and contain the orientation, rules, code and checks used for local work. The private KB-MCP memory and skills are optional and for the original owner only. Production access to the issuer, credit account, DNS, hosting and release environments must be arranged separately for the new owner.

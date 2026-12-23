@@ -41,8 +41,8 @@ Read [CONTEXT.md](CONTEXT.md) first.
 
 ## KB memory and skill selection
 
-- Use the available KB-MCP Brain interface to retrieve relevant project decisions and user preferences. Verify historical claims against current files and runtime evidence. Before saving durable memory, confirm the authenticated identity and check for existing records; store no secrets or private recordings.
-- Discover relevant skills through `kb_skill_search`, then read the selected definition through `kb_skill_get` before applying it. Load only the skills and references needed for the current task. Registry enablement, retrieval scores, and verification dates do not prove this app complies with a skill.
+- Repository files are the authority for project decisions and user preferences. The private KB-MCP Brain interface and its skills are optional and for the original owner only; the KB skill instructions below apply only when the original owner chooses to use them. Verify historical claims against current files and runtime evidence. Before saving durable memory, confirm the authenticated identity and check for existing records; store no secrets or private recordings.
+- When using private KB skills, discover relevant skills through `kb_skill_search`, then read the selected definition through `kb_skill_get` before applying it. Load only the skills and references needed for the current task. Registry enablement, retrieval scores, and verification dates do not prove this app complies with a skill.
 - For explicitly delegated end-to-end work, use `agent:auto-manager` to define observable completion, track bounded work, recover routine failures, and verify results within existing authorization.
 - For code changes, use `engineering:search-experiment-verify-apply`; for defects, also use `coding:evidence-first-bugfix` to reproduce the issue, identify its cause, and verify the correction on the affected surface.
 - For shared UI components, tokens, and icons, use `ui:ssot-component-library`. Use `ui:navigation-system` for navigation changes. Apply only requirements compatible with this project's architecture and documented exceptions; assess stale or candidate guidance before relying on it.
@@ -56,5 +56,5 @@ Read [CONTEXT.md](CONTEXT.md) first.
 
 - Do NOT make major layout or design changes unless the user explicitly asked for them in this task. Major = docking or squeezing the page, reserving page space, navigation structure, widget form factor (floating vs docked vs full screen), adding or removing major sections.
 - A bug fix changes only what the bug needs. Do not add new layout behaviour on the side.
-- Anything the user already decided is locked. Read `docs/decisions/ui-locked.md` if it exists, and the project memory, before any UI change. Changing a locked item needs the user's approval first: stop and ask, do not code it.
+- Anything the user already decided is locked. Read `docs/decisions/ui-locked.md` before any UI change. Changing a locked item needs the user's approval first: stop and ask, do not code it.
 - Known locked example: the website chat on desktop is a floating bottom-right window (no side panel, no page squeeze).
