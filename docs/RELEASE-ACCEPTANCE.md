@@ -1,6 +1,6 @@
 # Owner acceptance pack
 
-Updated 2026-11-22. This is the procedure for the remaining external gates in task.md, not a record that those gates passed. Use the exact deployed build shown in Settings. Keep real recordings, annotations, account exports and screenshots containing keys outside Git and KB.
+Use this procedure with the [release matrix](ROADMAP.md#verification-matrix) and [current hosting guide](HOSTING.md). Dated results below identify their own builds. Use the exact deployed build shown in Settings. Keep real recordings, annotations, account exports and screenshots containing keys outside Git and KB.
 
 ## Result record
 
@@ -107,7 +107,7 @@ Use one row per device, mode and case. Replace the example status with the obser
 
 ## Production provider and billing cases
 
-Use the deployed origin and the owner's existing provider-specific BYOK settings. Saving keys or choosing a preset must send nothing. Do not copy a key from local development into another origin implicitly.
+Use the deployed origin and an authorized Pomelo account with credit. Verify sign-in and balance retrieval separately from paid model requests. Saving model choices or choosing the preset must not submit a model request. See [Pomelo integration](POMELO-INTEGRATION.md).
 
 | ID | Procedure | Evidence needed |
 | --- | --- | --- |

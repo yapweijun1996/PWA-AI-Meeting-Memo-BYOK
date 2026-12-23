@@ -1,3 +1,9 @@
+## Current focus
+
+As of the 2026-12-23 source review, the latest implementation area is Pomelo-backed AI and recording. Single-device recording and local recovery are in the app. Multi-device recording remains a local preview with a provisional service adapter. See [Pomelo integration](docs/POMELO-INTEGRATION.md) and [recording](docs/RECORDING.md).
+
+Use [improvement.md](improvement.md) for the current improvement backlog and [bug.md](bug.md) for defect intake. The older [improvement register](IMPROVEMENTS.md) and [defect register](BUGS.md) preserve earlier IDs and their evidence. This file below the current-focus section is the execution history and prior checklists. [gap.md](gap.md) is a dated assessment, [goal.md](goal.md) defines the product target, and [roadmap](docs/ROADMAP.md#verification-matrix) owns the acceptance matrix. Find past run evidence in [validation](docs/VALIDATION.md) and the [implementation log](docs/IMPLEMENTATION-LOG.md).
+
 # Audit and e2e follow-up — 2026-12-03
 
 Baseline `3cbd7a9`. Findings are in [bug.md](bug.md) and [improvement.md](improvement.md); the older registers [BUGS.md](BUGS.md) and [IMPROVEMENTS.md](IMPROVEMENTS.md) remain the long-form history. Nothing here was run against a real provider.

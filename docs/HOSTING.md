@@ -1,40 +1,16 @@
-# Hosting: memo.pomelostem.com
+# Static hosting and release
 
-Meeting Memo moves from GitHub Pages (`/PWA-AI-Meeting-Memo-BYOK/`) to its own Pomelo subdomain, `https://memo.pomelostem.com/`, served by Cloud Run. It follows the Pomelo App Contract v1 (see `POMELO-INTEGRATION.md`): own repository, own subdomain, own Cloud Build to Cloud Run deploy, no GitHub Actions.
+The repository supplies a root-path static server image for the Pomelo-hosted target and retains a separate GitHub Pages workflow. The image and workflow can be inspected locally. Verify the actual environment before describing a deployment as live.
 
-## What runs
-
-| Part | Value |
+| Surface | Checked-in configuration |
 | --- | --- |
-| Cloud Run service | `meeting-memo`, project `pomelo-stem`, region `asia-southeast1` |
-| Image | `Dockerfile` at the repository root: builds with `VITE_BASE_PATH=/`, runs `scripts/check-artifact.mjs`, serves `dist/` with `hosting/server.mjs` as the non-root `node` user on port 8080 |
-| Health check | `GET /healthz` returns `ok` |
-| Caching | `/assets/*` (hashed) is immutable for a year; everything else (`index.html`, `sw.js`, manifest) is `no-cache` so updates reach users |
-| Data | None on the server. Meetings stay in the browser (IndexedDB); AI calls go from the browser to `gateway.pomelostem.com` |
+| Cloud Run or another container host | [Dockerfile](../Dockerfile) builds with `VITE_BASE_PATH=/` and sign-in enabled, checks the artifact, and runs the static server as the non-root `node` user. It stamps a `cloud-run-<UTC time>` build ID unless `BUILD_ID` is supplied. |
+| Static server | [hosting/server.mjs](../hosting/server.mjs) serves `dist/` contents copied into the image, with port 8080 by default and `GET /healthz`. Hashed `/assets/*` are immutable. The shell, worker and manifest revalidate. Hash routing needs no server fallback. |
+| GitHub Pages | [pages.yml](../.github/workflows/pages.yml) still verifies and can publish the project-path artifact. The app shows a migration notice on `*.github.io`; the workflow and static build do not redirect or delete old local meetings. [Pages deployment controls](DEPLOYMENT.md) |
 
-The app is hash-routed, so the server has no SPA fallback: unknown paths return 404.
+## Release on a new origin
 
-## Deploy (from a workstation signed in to gcloud)
-
-```sh
-gcloud run deploy meeting-memo \
-  --project pomelo-stem --region asia-southeast1 \
-  --source . --no-traffic --tag candidate \
-  --allow-unauthenticated --port 8080 --cpu 1 --memory 256Mi \
-  --min-instances 0 --max-instances 3
-# Open the candidate URL printed above, check it, then:
-gcloud run services update-traffic meeting-memo --project pomelo-stem --region asia-southeast1 --to-latest
-```
-
-Each image build stamps a new build id (`cloud-run-<UTC time>`), so installed copies see the update. Use a build and runtime service account with no project roles (as the official site does with `site-builder` / `site-runtime`).
-
-## One-time setup (owner)
-
-1. First deploy as above.
-2. Domain mapping: `gcloud beta run domain-mappings create --service meeting-memo --domain memo.pomelostem.com --project pomelo-stem --region asia-southeast1`.
-3. DNS at Namecheap: `CNAME memo -> ghs.googlehosted.com.` Wait for the managed certificate.
-4. Pomelo: register the app (`kind: external`, `app_id: meeting-memo`) with redirect URI `https://memo.pomelostem.com/` (TK-1224, TK-1225).
-
-## Leaving GitHub Pages
-
-After memo.pomelostem.com is live and signed-in AI works, publish a small "Meeting Memo has moved" page on GitHub Pages that links to the new address and unregisters the old service worker. Meetings stored under the old origin (`yapweijun1996.github.io`) do not move automatically: users export a backup there and import it on memo.pomelostem.com, and the moved page must say so.
+1. Choose the HTTPS origin and trailing-slash base path. For the container path, configure an authorized build and runtime service account and publish a candidate image to a staging target or traffic-free revision. Replace the deployment project, service, region, DNS and certificate settings with values controlled by the new owner.
+2. Follow [Pomelo integration](POMELO-INTEGRATION.md) to register the exact redirect URI and verify gateway access for that origin. If hosting outside Pomelo, review the approved issuer, gateway and embedded-host settings and corresponding browser policies before enabling them. The repository does not contain a Cloud Build pipeline or grant access to an existing cloud project.
+3. Use the [verification matrix](ROADMAP.md#verification-matrix) and [acceptance pack](RELEASE-ACCEPTANCE.md) to test the candidate. Verify the build identity, static resources, service-worker scope, offline/update behavior and local recovery. Authorize any paid test or traffic switch separately.
+4. For a move, keep the old origin available for users to export, then restore on the new origin and reattach long audio where required. Local storage and existing installs are origin-bound. Check [backup limits](../README.md#processing-boundaries) and the [rollback contract](DEPLOYMENT.md#release-verification-and-rollback).

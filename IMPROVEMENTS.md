@@ -1,6 +1,6 @@
 # Prioritized improvement backlog
 
-Planning baseline is `origin/main` at `3c0e06b`, reviewed on 2026-11-19. Entries propose capabilities, hardening, or acceptance work. Existing behavior is described from source and dated project records. Runtime, provider, recording-quality, and physical-device acceptance remain **unverified in this review**. Related checklist IDs identify shared work and dependencies.
+The [current backlog](improvement.md) is the intake point. This register provides details for IMP-001–027. Planning baseline is `origin/main` at `3c0e06b`, reviewed on 2026-11-19. Entries propose capabilities, hardening, or acceptance work. Existing behavior is described from source and dated project records. Runtime, provider, recording-quality, and physical-device acceptance remain **unverified in this review**. Related checklist IDs identify shared work and dependencies.
 
 | Rating | Meaning |
 | --- | --- |
@@ -10,7 +10,7 @@ Planning baseline is `origin/main` at `3c0e06b`, reviewed on 2026-11-19. Entries
 | P3 | Optional, subject to demonstrated demand or a validated limitation |
 | S / M / L | Relative effort for a focused change, a multi-surface delivery, or work spanning architecture and acceptance |
 
-Resource requirements cover completion of each item. Paid means separately authorized real provider requests. Devices means physical hardware beyond desktop browser testing. The browser owns meeting data and the normal workflow, with static GitHub Pages hosting and runtime BYOK. The current keys are unencrypted in a separate, origin-scoped IndexedDB database and remain outside meeting backups. A lightweight backend can be evaluated only after a measured browser or provider limitation and a verified processing and recovery path. Provisioning, spending, and publication require separate authorization.
+Resource requirements cover completion of each item. Paid means separately authorized real provider requests. Devices means physical hardware beyond desktop browser testing. The browser owns meeting data. For current cloud AI and hosting boundaries, follow [Pomelo integration](docs/POMELO-INTEGRATION.md) and [hosting](docs/HOSTING.md). A lightweight backend can be evaluated only after a measured browser or provider limitation and a verified processing and recovery path. Provisioning, spending, and publication require separate authorization.
 
 ## PWA, offline, and updates
 

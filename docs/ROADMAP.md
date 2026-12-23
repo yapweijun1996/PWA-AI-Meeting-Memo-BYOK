@@ -1,10 +1,10 @@
 # Implementation roadmap and verification
 
-Status: implementation and release contract, 2026-11-04. The browser beta is implemented and the task checklist records completed code/test checkpoints. Live paid evaluation and physical-device acceptance remain open. Do not report completion percentages without a defined implementation scope.
+The phases below give the original implementation sequence. The [verification matrix](#verification-matrix) remains the release acceptance contract. For active work use [current focus](../task.md#current-focus). For current credential and hosting boundaries use [Pomelo integration](POMELO-INTEGRATION.md) and [hosting](HOSTING.md). Live paid evaluation and physical-device acceptance require their own evidence.
 
 ## Phase 0 — prove the browser audio path
 
-Build only the smallest test harness needed to validate the selected speech provider from a browser at the intended production origin. Keep test credentials synthetic and use explicitly authorized, consented samples. The user later chose unencrypted local persistence for their own browser keys.
+Build only the smallest test harness needed to validate the selected speech provider from a browser at the intended production origin. Keep test credentials synthetic and use explicitly authorized, consented samples.
 
 Compare an integrated speech candidate with the available OpenAI route if it meets the intended metadata requirements. Measure speaker errors, unknown coverage, text errors, number/date errors, runtime, actual charges, and human correction time. Do not substitute vendor benchmarks for these results.
 
@@ -12,7 +12,7 @@ Cover Chinese/English code switching, Singlish, ERP terms, 2–5 speakers, short
 
 Exit criteria:
 
-- A supported browser can send an authorized request directly, read the result, and recover a provider job where applicable.
+- A supported browser can send an authorized request through the gateway, read the result, and recover a provider job where applicable.
 - At least one durable candidate supplies real speaker and time evidence; otherwise record a blocker for the speaker-aware release.
 - Memory use, format support, limits, timing offsets, label scope, and cost basis are observed, not assumed.
 - Interrupted paid requests cannot silently resubmit.
@@ -34,7 +34,7 @@ Implement audio storage/playback, transcript import, immutable provider runs, se
 
 Exit: corrections survive reload and restore, original results remain available, and citations resolve after edits. Imported text without audio never gets fabricated playback evidence.
 
-## Phase 3 — BYOK processing and memo review
+## Phase 3 — cloud processing and memo review
 
 Integrate the Phase 0 provider, explicit send/estimate UI, capability checks, durable local checkpoints, and foreground recovery. Add memo generation, schema/refusal handling, evidence validation, stale propagation, review, and exports.
 
@@ -48,12 +48,12 @@ Mic capture, waveform improvements, new engines, local models, and external inte
 
 ## Verification matrix
 
-Current results are recorded in [validation](VALIDATION.md) and per-task Git commits. The matrix below remains the release contract; do not infer live provider or physical-device success from a mocked browser run.
+Current results are recorded in [validation](VALIDATION.md) and per-task Git commits. The matrix below remains the release contract. Dated results apply to their recorded builds. A mocked browser run cannot establish live provider or physical-device success.
 
 | Area | Required checks |
 | --- | --- |
-| Hosting | `main`-only deploy, failed checks block publish, PR cannot deploy, only `dist/` uploaded, commit/build identity, base path and hash refresh<br>**2026-11-22** PASS for both main-only Pages runs and matching served build IDs. Current live build [`24a6a6ae6d249583`](VALIDATION.md#published-artifacts) corresponds to `be16b1c`. |
-| Secret handling | User-selected unencrypted local key persistence; keys absent from meeting exports, logs, artifacts, analytics and caches; correct key/destination pairing; no automatic paid validation<br>**2026-11-22** PASS for focused escaped and split credential masking in saved decoded records and standard receipts. The clean-EOF raw fallback has an accepted split-fragment detection limit. |
+| Hosting | `Authorized release source, failed checks block publish, verification jobs cannot deploy, only `dist/` served, commit/build identity, base path and hash refresh<br>**2026-11-22** PASS for both main-only Pages runs and matching served build IDs. The served build at that checkpoint [`24a6a6ae6d249583`](VALIDATION.md#published-artifacts) corresponds to `be16b1c`. |
+| Secret handling | Pomelo session and legacy credential migration; credentials absent from meeting exports, logs, artifacts, analytics and caches; correct session/destination pairing; no automatic paid validation<br>**2026-11-22** PASS for focused escaped and split credential masking in saved decoded records and standard receipts. The clean-EOF raw fallback has an accepted split-fragment detection limit. |
 | Provider access | Production-origin preflight and response; 401/403/429/5xx; network loss; stream truncation; request-ID exposure when available<br>**2026-11-22** PASS for one baseline transcription and partial Pi access on the recorded account. Released-build live rerun, broader route/account and CORS coverage, actual billing and live provider quality are NOT_RUN. |
 | Recovery/billing | Close/reload before submission, after submission, mid-stream, and after result; completed chunks retained; uncertain outcome never auto-resubmits; cancel semantics explicit<br>**2026-11-22** PASS for mocked receipt recovery, legacy billing review, durable attempt accounting and no automatic resubmission. A metadata-only interrupted receipt can be exported and released. Interrupted paid text is unavailable. Live billing reconciliation is NOT_RUN. |
 | Audio | Supported formats, corrupt/empty files, size limits, bounded memory, valid container-aware chunks, source offsets, boundary repeats, channel preservation<br>**2026-11-22** PASS for one 80:39 baseline transcription in three parts. Physical-device memory and usable duration limits are NOT_RUN. |

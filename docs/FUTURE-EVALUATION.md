@@ -1,6 +1,6 @@
 # Optional capability evaluation
 
-Decision date: 2026-11-06. These are design evaluations, not implemented feature claims. Preserve static hosting, runtime BYOK, explicit sends, original evidence and local recovery. No automatic external messages, platform joining, server installation or new infrastructure is introduced.
+Decision date: 2026-11-06. These are design evaluations, not implemented feature claims. Preserve static hosting, the [Pomelo processing boundary](POMELO-INTEGRATION.md), explicit sends, original evidence and local recovery. The original evaluations predate [in-app recording and live-part speech](RECORDING.md). No automatic external messages, platform joining, server installation or new infrastructure is introduced.
 
 ## B01 — microphone capture
 
@@ -16,7 +16,7 @@ Start each feature only with measured benefit and focused regression evidence. B
 
 ## B03 — optional encrypted backups
 
-Recommendation: a separate opt-in encrypted download/restore format, leaving the user's deliberately unencrypted browser key storage unchanged. Use authenticated encryption, versioned public metadata, random salt and unique nonce, a password-derived key and authenticated format parameters. Exclude provider keys before encryption. Reject wrong passwords, altered ciphertext, invalid parameters and oversized decompressed data without overwriting meetings. Decrypt and validate before creating a separate restored copy.
+Recommendation: a separate opt-in encrypted download/restore format, keeping sign-in and backup storage separate. Use authenticated encryption, versioned public metadata, random salt and unique nonce, a password-derived key and authenticated format parameters. Exclude credentials from the archive. Reject wrong passwords, altered ciphertext, invalid parameters and oversized decompressed data without overwriting meetings. Decrypt and validate before creating a separate restored copy.
 
 Threat boundary: protects a downloaded archive at rest; does not protect against the running origin's scripts, an unlocked browser or a compromised device. A forgotten password is unrecoverable unless the user separately retains it; no server recovery service is proposed. Avoid whole-archive encryption allocations on phones until bounded memory is measured. Password derivation cost, archive streaming and format parameters require a measured prototype and security review before implementation; they are deliberately not a production cryptographic specification.
 
@@ -26,7 +26,7 @@ Decision: technically plausible, deferred pending those tests. Evaluation comple
 
 Browser inference keeps the default architecture but requires locally vendored runtime/model provenance, model-download consent, storage/CPU/memory/thermal measurements, and verified speaker/time output. Do not assume GPU support or cross-origin-isolated multithreaded WASM on Pages. A basic local model that only returns text fails the speaker-aware requirement.
 
-A companion can offer larger models, durable jobs and container-aware processing, but adds installation, upgrades, authentication and a separate local data boundary. Any future prototype must bind only intended interfaces, authenticate the app, validate origins and file access, report exact data destinations and survive version mismatch. An unavailable companion must not break the normal browser workflow. Existing BYOK keys are not automatically passed to it.
+A companion can offer larger models, durable jobs and container-aware processing, but adds installation, upgrades, authentication and a separate local data boundary. Any future prototype must bind only intended interfaces, authenticate the app, validate origins and file access, report exact data destinations and survive version mismatch. An unavailable companion must not break the normal browser workflow. Passing an application credential to a companion requires its own reviewed contract.
 
 Decision: do not add either to the current runtime. Compare real device measurements and independent quality/correction time in a separate spike before selection. Evaluation complete; no local model or companion is shipped.
 
@@ -34,6 +34,6 @@ Decision: do not add either to the current runtime. Compare real device measurem
 
 Treat these as four different products. Live transcription needs partial/final evidence, stable revisions, latency measurement, reconnect boundaries and per-session billing controls; partial output cannot become final memo evidence silently. Platform audio capture needs explicit browser/platform permission and source disclosure. Screen sharing can return no audio track despite an audio hint; microphone permission cannot substitute for platform capture. [Screen-capture audio constraints](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia).
 
-Collaboration needs users, authorization, meeting membership, audit, conflict handling and shared evidence ownership. Cross-device sync additionally needs encrypted transport, deletion/restore policy, server storage/retention and migration out of origin-local IndexedDB. Never synchronize provider keys by default. Static Pages alone does not provide these application services; adding them requires a separately authorized backend scope, not an implicit extension of deployment permission.
+Collaboration needs users, authorization, meeting membership, audit, conflict handling and shared evidence ownership. Cross-device sync additionally needs encrypted transport, deletion/restore policy, server storage/retention and migration out of origin-local IndexedDB. Keep session credentials outside synchronization. Static hosting alone does not provide these application services; adding them requires a separately authorized backend scope, not an implicit extension of deployment permission.
 
 Decision: defer all four. Future specifications must select target platform, identity/security boundary, conflict rules and paid-session limits before implementation. Evaluation complete; none of these capabilities is shipped.

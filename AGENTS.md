@@ -1,3 +1,5 @@
+Read [CONTEXT.md](CONTEXT.md) first.
+
 # Project instructions
 
 - Always reply to the user in Mandarin Chinese. Write code, code comments, and identifiers in English.
@@ -22,6 +24,9 @@
 - Apply the acceptance matrix in [docs/ROADMAP.md](docs/ROADMAP.md), including iOS standalone, safe areas, accessibility, and storage recovery. Record unsupported behavior explicitly.
 - The workflow under `docs/examples/` is inactive. Activate it only alongside a runnable app, its required checks, and authorized publication. Documentation work alone does not establish deployment success.
 - Report checks actually run and remaining limitations. Do not commit, push, or deploy without authorization from the current task or existing session instructions.
+- Use synthetic fixtures in CI. Live API tests require explicit authorization for the data and potential charges.
+- Record app commit, environment, test procedure, and result when completing a validation task. Real-browser, physical-device, and mocked tests establish different things.
+- **Rule** the owner bans any max-token logic. No request now carries `max_output_tokens`, `max_tokens` or `max_completion_tokens` (standard memo, contextual rewrite, Pi review, chat). [Owner decision recorded in BUG-078](bug.md#bug-078--output-token-cap-truncated-the-last-extraction-chunk-and-blocked-the-plan--fixed-2026-12-04-by-removing-every-output-limit)
 - For the speaker voice-matching work, read [docs/HANDOFF.md](docs/HANDOFF.md) first. Do not claim matching accuracy: none is measured. Do not publish the WavLM weights until their licence is established. In a shared working tree, run long local analyses from a static build (the dev server reloads on every save), stage explicit files, and reconcile with `origin/main` in a clean worktree.
 
 ## Quality-first product contract — 2026-11-17

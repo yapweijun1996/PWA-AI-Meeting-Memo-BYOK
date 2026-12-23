@@ -4,6 +4,8 @@ Date: 2026-11-17. Owner direction: **Pi-Orchestrated, Multi-Model, Evidence-Grou
 
 Status: approved product direction; phased engineering plan. This document does not claim that the proposed orchestration, model router, independent review, or quality thresholds are implemented or measured. Baseline source audit: `d53ab1cfa4acb48f6a2b9aa81075bf3f8f097b13`. The six-request defect was reproduced locally against that build with synthetic provider responses. QF01 and UI-TOKEN follow-up implementation evidence belongs in [VALIDATION.md](VALIDATION.md); the audit table below deliberately preserves the pre-change baseline.
 
+The [Pomelo integration](POMELO-INTEGRATION.md) defines the current service boundary. The November implementation audit and tool tests below describe their recorded builds. Use [features](../FEATURES.md) for current source status.
+
 ## 1. Operating principles
 
 | Principle | Required behavior |
@@ -17,7 +19,7 @@ Status: approved product direction; phased engineering plan. This document does 
 | No cost optimization | Do not select weaker reasoning, omit context, skip necessary review, or stop needed analysis to save money. The later owner direction caps each persisted Pi plan at 100 attempts as an execution boundary. Usage remains observable, not an optimization objective. |
 | Human at the end | After initial data/provider consent, automate the normal analysis and revision workflow. The final human reviews evidence and residual uncertainties; they should not have to manage routine chunks or agent handoffs. |
 
-No cost optimization does not authorize meaningless repeats, automatic resubmission of unknown outcomes, or unlimited resource consumption. Keep BYOK disclosure and initial confirmation. Pause for a concrete unresolved dependency, safety/correctness failure, resource boundary, lack of progress, or the later owner-selected maximum of 100 cumulative Pi attempts. Reaching that ceiling is not successful quality completion. No new paid experiment or private-data upload was performed to write this plan.
+No cost optimization does not authorize meaningless repeats, automatic resubmission of unknown outcomes, or unlimited resource consumption. Keep destination and cost disclosure and initial confirmation. Pause for a concrete unresolved dependency, safety/correctness failure, resource boundary, lack of progress, or the later owner-selected maximum of 100 cumulative Pi attempts. Reaching that ceiling is not successful quality completion. No new paid experiment or private-data upload was performed to write this plan.
 
 ## 2. Current code audit and production verdict
 
@@ -51,7 +53,7 @@ Official Google pages were reviewed on 2026-11-17; some pages now use the name G
 | Agentic interaction | Current help describes actions, artifacts and inspectable task activity. [Google chat](https://support.google.com/gemininotebook/answer/16179559?hl=en) | Build an application-owned task graph with restricted tools and observable stages, not a copy of unverified backend behavior. |
 | Quality parity | Public feature descriptions do not provide a comparable accuracy score. | Use consented identical inputs, blinded scoring and recorded settings before any parity/superiority claim. NotebookLM is a reference experience, not ground truth. |
 
-Our intended differentiation is meeting-specific speaker continuity, immutable original transcript and evidence revisions, BYOK provider choice, recoverable local ownership, explicit decision/action semantics and transparent quality findings. These are targets, not proven advantages.
+Our intended differentiation is meeting-specific speaker continuity, immutable original transcript and evidence revisions, measured model choice, recoverable local ownership, explicit decision/action semantics and transparent quality findings. These are targets, not proven advantages.
 
 ## 4. Browser architecture and Pi boundary
 

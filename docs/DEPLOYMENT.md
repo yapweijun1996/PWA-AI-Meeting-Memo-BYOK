@@ -1,6 +1,6 @@
-# GitHub Pages automatic deployment
+# Deployment controls and legacy GitHub Pages workflow
 
-Status: deployed browser beta, 2026-11-04. A runnable static app and all required scripts exist. [The active workflow](../.github/workflows/pages.yml) has completed verified publication; the reference under `docs/examples/` remains a template. See [validation](VALIDATION.md) for the exact successful run, served build and live-browser evidence.
+For the root-path image and new-owner setup use [hosting](HOSTING.md). The retained [Pages workflow](../.github/workflows/pages.yml), PWA build rules and recovery checks are documented here. Recorded Pages releases in [validation](VALIDATION.md) establish only those builds. The reference under `docs/examples/` is inactive.
 
 ## Initial verified configuration (before implementation)
 
@@ -39,7 +39,7 @@ The E2E script must start a static preview server and shut it down, with Playwri
 
 The active workflow uses one read-only `verify` status. Every selected run performs lint, unit/contracts, the SSOT ratchet, build (including TypeScript), and the static artifact check. Main pushes use this fast lane without installing test browsers. Pushes changing only `docs/**` or Markdown skip the workflow; PRs have no path filter, so documentation PRs still receive their verification status.
 
-PRs targeting `main` also run Chromium/WebKit application tests, independent catalogue contracts and PWA lifecycle checks. Manual dispatch runs those full checks by default; clear `run_full` for fast checks only. Manual runs are check-only, including on `main`. The catalogue build does not replace `dist`. Browser regressions can therefore reach a direct-main deployment before a full run detects them; run affected browser checks locally before pushing UI or lifecycle changes.
+PRs targeting `main` also run Chromium/WebKit application tests, independent catalogue contracts and PWA lifecycle checks. Manual dispatch runs those full checks by default; clear `run_full` for fast checks only. Scheduled nightly runs also select full checks. Scheduled and manual runs are check-only. The catalogue build does not replace `dist`. Browser regressions can therefore reach a direct-main deployment before a full run detects them; run affected browser checks locally before pushing UI or lifecycle changes.
 
 Only a successful **push** to `main` uploads `dist/` and can publish. The `publish` job requires `verify` and retains the latest-main-head check. Failed prerequisites skip publication, with no failure override. Verification concurrency is scoped by event and ref, preventing a manual check from cancelling a main-push check; deployment remains serialized without cancellation. The existing `github-pages` environment restriction remains `main` only. The workflow under [examples](examples/github-pages.yml) remains an inactive reference.
 
@@ -61,7 +61,7 @@ The workflow supplies the public `VITE_BASE_PATH` setting. Vite reads it as `bas
 
 Use hash routing initially, such as `/PWA-AI-Meeting-Memo-BYOK/#/meetings/<id>`, so static-host navigation and refresh do not need server rewrites. A custom 404 router workaround is unnecessary for this design.
 
-Derive manifest `id`, `start_url`, and `scope` from that base. For the default deployment they are `/PWA-AI-Meeting-Memo-BYOK/`; resolve manifest icons under the same directory. Register the worker at `<base>sw.js` with `<base>` scope. A root `/sw.js` must not be introduced.
+Derive manifest `id`, `start_url`, and `scope` from that base. For the default deployment they are `/PWA-AI-Meeting-Memo-BYOK/`; resolve manifest icons under the same directory. Register the worker at `<base>sw.js` with `<base>` scope. A root-path deployment uses `/sw.js` on its own origin.
 
 Build and lifecycle-test scripts derive public asset paths relative to `dist/` and convert native filesystem separators to `/`. Precache URLs never include the build directory itself. The canonical URL list participates in cache identity, so a path-only change produces a new release cache. The artifact checker parses the generated list as JSON and requires canonical, unique, in-scope URLs matching every actual artifact file except the worker, including the app index. This prevents a Windows build from silently caching fallback HTML at incorrect `dist\\...` URLs.
 
@@ -107,8 +107,8 @@ For a bad release, revert its code on `main` and pass the same pipeline. Check s
 
 ## Diagnose a failed provider request
 
-1. In the meeting, expand **Processing history**. Record the stage, displayed outcome, billing state and HTTP status if present. An HTTP 401 confirms an authentication rejection. Check the key for the selected provider in Settings. A connection that ends without a result is recorded as **outcome unknown**. Check the provider account before authorizing any new submission.
-2. Read the full **Build** value under **Settings & API keys → About** and the engine or browser version from the browser’s About screen. For a Pages release, match the full build value to the Git commit in the deployment run. Local builds can use a separate label. A worker cache ID identifies the static shell and is recorded separately.
+1. In the meeting, expand **Processing history**. Record the stage, displayed outcome, billing state and HTTP status if present. An HTTP 401 confirms an authentication rejection. Check the Pomelo session and gateway account access in Settings. A connection that ends without a result is recorded as **outcome unknown**. Check Pomelo billing before authorizing any new submission.
+2. Read the full **Build** value under **Settings → About** and the engine or browser version from the browser’s About screen. For a Pages release, match the full build value to the Git commit in the deployment run. Local builds can use a separate label. A worker cache ID identifies the static shell and is recorded separately.
 3. The support record needs only the build, browser/version, stage, outcome, billing state and HTTP status or a short error category. A maintainer can reproduce this tuple against the matching artifact with synthetic inputs. Keep API keys, meeting and speaker names, screenshots, recordings, transcripts, raw responses and meeting backups local.
 
 ## Official deployment references

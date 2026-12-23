@@ -1,12 +1,12 @@
 # Product requirements
 
-> Owner direction, 2026-11-17: [../goal.md](../goal.md) and the [quality-first implementation plan](QUALITY-FIRST-PLAN.md) define the Pi-orchestrated, multi-model target. Existing behavior below remains the current/dated implementation record. QF01 removed the six-request ceiling; the later owner instruction sets 100 cumulative Pi attempts per persisted plan while retaining progress/recovery guards; the full router, coverage and independent-review workflow are not yet implemented. See the validation record for verified delivery stages.
+> [Product goal](../goal.md) and the [quality-first plan](QUALITY-FIRST-PLAN.md) define the Pi-orchestrated target. [Pomelo integration](POMELO-INTEGRATION.md) defines the current service boundary. [Features](../FEATURES.md) records implementation status.
 
 Version: 1.1 browser-first design, 2026-11-04. Status: requirements and proposed implementation; not a shipped feature list.
 
 ## Product decision
 
-Deliver an installable web application hosted on GitHub Pages. Users bring their own provider keys and work from a browser on desktop or mobile. A companion or hosted backend may be evaluated later as an optional extension; neither is the default architecture.
+Deliver an installable web application for desktop and mobile browsers. Cloud AI uses Pomelo sign-in and AI credit. A companion or hosted backend may be evaluated later as an optional extension; neither is the default architecture.
 
 The core use case is reviewing ERP customer meetings, including Chinese/English mixed discussions. The product turns recordings into auditable notes while giving users control over speaker identity, corrections, transmission, and export.
 
@@ -16,9 +16,9 @@ Owner acceptance clarification, 2026-11-05: speaker detection is mandatory for t
 
 | Priority | Capability |
 | --- | --- |
-| P0 | Meeting setup; audio import and playback; transcript import; capability-aware cloud transcription and speaker labels; speaker review and correction; transcript editing; evidence-linked memo generation and review; local drafts; export and backup; runtime BYOK; estimates and explicit send confirmation; checkpoint recovery |
+| P0 | Meeting setup; audio import and playback; transcript import; capability-aware cloud transcription and speaker labels; speaker review and correction; transcript editing; evidence-linked memo generation and review; local drafts; export and backup; Pomelo sign-in and credit; estimates and explicit send confirmation; checkpoint recovery |
 | P1 | Microphone recording; richer waveform; ERP templates and glossary; additional verified providers; improved audio conversion; optional encrypted backup |
-| P2 | Live transcription/diarization; platform integrations; collaboration and synchronization; local model inference; optional companion or backend |
+| P2 | Continuous live diarization; platform integrations; collaboration and synchronization; local model inference; optional companion or backend |
 
 A transcript-only preview can ship as an explicitly limited milestone. A speaker-aware P0 release needs at least one browser-validated provider returning usable speaker and time evidence. Manual labeling is a recovery/editing feature, not proof that automatic diarization works.
 
@@ -36,19 +36,17 @@ For text-only imports, keep audio timestamps and speaker identity absent unless 
 
 ### 2. Select processing and confirm
 
-Show transcription provider/model, memo provider/model, which key each needs, transmitted data, expected stages, and a dated estimate. More than one provider can require more than one key. BYOK does not imply one universal key.
-
-The user chose to persist provider keys, provider/model selections, and speech rate in this browser. Keys are unencrypted in a separate IndexedDB database; describe the shared-origin/browser-profile trust boundary, provide explicit forgetting, and exclude keys from meeting backups. The first update from an older memory-only version requires one re-entry. No paid validation request occurs just because the user typed a key. Any test that sends data is explicit and describes its potential charge.
+Show the Pomelo destination, selected models, transmitted data, expected stages and available cost estimates. Keep these settings separate from meeting records. Sign-in and credit handling are documented in [Pomelo integration](POMELO-INTEGRATION.md).
 
 Before sending, show a clear confirmation of the selected data and recipient. Estimates include known stages and identify missing rates; an estimate is neither an invoice nor an account-level spending cap.
 
-OpenAI `gpt-6-luna` and OpenRouter `openai/gpt-6-luna` confirmations in the integrated candidate preselect Pi **selective transcript review** for new eligible runs. Users can switch to standard generation before confirming. Saved standard plans and uncertain standard submissions retain their recovery flow. It sends meeting context and tool-selected excerpts, continues useful analysis up to the owner-selected maximum of 100 cumulative provider attempts per persisted plan (without a cumulative lookup budget), and shows the unknown total charge and no-progress guard before consent. It is not a full-transcript coverage guarantee. Plans freeze source revision, output language and the explicit model route/parameters; search snippets cannot authorize citations. Failed requests or local saves stop processing, and reload never resumes it automatically. A retry of an uncertain attempt requires billing review and fresh confirmation. Saved results remain pending human review. An unsaved response offers local-only save retry and explicit export recovery; keep its page open until resolved. See [tested limits](PI-MEMO-READINESS.md) and [manual routing boundaries](MODEL-ROUTING.md).
+Through Pomelo, eligible OpenAI `gpt-6-luna` and OpenRouter `openai/gpt-6-luna` confirmations preselect Pi **selective transcript review** for new eligible runs. Users can switch to standard generation before confirming. Saved standard plans and uncertain standard submissions retain their recovery flow. It sends meeting context and tool-selected excerpts, continues useful analysis up to the owner-selected maximum of 100 cumulative provider attempts per persisted plan (without a cumulative lookup budget), and shows the unknown total charge and no-progress guard before consent. It is not a full-transcript coverage guarantee. Plans freeze source revision, output language and the explicit model route/parameters; search snippets cannot authorize citations. Failed requests or local saves stop processing, and reload never resumes it automatically. A retry of an uncertain attempt requires billing review and fresh confirmation. Saved results remain pending human review. An unsaved response offers local-only save retry and explicit export recovery; keep its page open until resolved. See [tested limits](PI-MEMO-READINESS.md) and [manual routing boundaries](MODEL-ROUTING.md).
 
 #### Requested preset and cost visibility (planned 2026-11-05)
 
-Offer a clearly labeled recommended starting preset: OpenRouter `elevenlabs/scribe-v2` for transcription and OpenAI `gpt-6-luna` for memo generation. New installations may start with this combination; preserve existing users' saved selections, keys and custom model IDs through upgrades. Allow users to select and edit alternatives. Explain that the preset needs separate OpenRouter and OpenAI keys, and choosing it does not validate keys, send audio or guarantee model availability. Preserve explicit consent before paid requests and never silently fall back to a different provider or model.
+Offer the recommended Scribe v2 and GPT-6 Luna model choices through Pomelo. Preserve saved selections and custom model IDs through upgrades. Selecting the preset does not send audio, validate gateway access or guarantee model availability. Preserve explicit consent before paid requests and never silently fall back to another model or destination.
 
-Show cost and usage before and after each request and in meeting processing history. Before sending, label a cost as an estimate only when the needed duration/usage and a clearly dated, applicable rate are available; otherwise show unknown. After completion, show the provider-reported usage and, if actually returned, provider-reported request cost, with its currency and source. If calculating a cost from token usage and rates, label it as an estimate and expose its rate, date and assumptions; do not treat it as a bill. Failed, cancelled and interrupted submissions may be billable and can have unknown cost. Historical missing usage must remain unknown, not zero. Meeting totals must disclose incomplete entries and separate currencies and estimate versus provider-reported amounts; account-wide billing remains with each provider.
+Show cost and usage before and after each request and in meeting processing history. Before sending, label a cost as an estimate only when the needed duration/usage and a clearly dated, applicable rate are available; otherwise show unknown. After completion, show the provider-reported usage and, if actually returned, provider-reported request cost, with its currency and source. If calculating a cost from token usage and rates, label it as an estimate and expose its rate, date and assumptions; do not treat it as a bill. Failed, cancelled and interrupted submissions may be billable and can have unknown cost. Historical missing usage must remain unknown, not zero. Meeting totals must disclose incomplete entries and separate currencies and estimate versus provider-reported amounts; account-wide billing remains with Pomelo.
 
 All preset, cost and usage states, explanations and accessible labels must support English and Simplified Chinese. Local validation records include one complete English MP3 exercised through speaker-aware transcription and memo generation after bounded input compaction; the paid long-recording memo request predates the current fragment-array transport, while current compaction is covered offline and synthetically. This does not establish diarization accuracy or arbitrary-length meeting support; see [validation](VALIDATION.md) for the tested scope and remaining review limitations. This section describes requirements, not a claim that all cost and localization acceptance criteria are complete.
 
@@ -56,7 +54,7 @@ All preset, cost and usage states, explanations and accessible labels must suppo
 
 Display meaningful stages and completed input chunks, not a fabricated overall percentage. Persist completed results and local job metadata. Warn that the app needs to remain open for reliable foreground processing.
 
-After a reload or suspension, retain completed work. Require the key again and, if necessary, reselect the original file and verify its identity. Check a saved provider job ID when supported. An unknown paid outcome requires review before resubmission.
+After a reload or suspension, retain completed work. Require a valid Pomelo session for cloud work and, if necessary, reselect the original file and verify its identity. Check a saved provider job ID when supported. An unknown paid outcome requires review before resubmission.
 
 ### 4. Review speakers
 
@@ -64,7 +62,7 @@ Each anonymous speaker has a stable local ID, speaking duration where supported,
 
 Support single-segment reassignment, selected-segment bulk reassignment with an impact preview, speaker merge, time-based segment split, and undo. A segment split with insufficient timing evidence becomes a text split with unresolved time boundaries; it cannot create precise timestamps.
 
-Preserve overlap or multiple possible speakers. Provider labels from separate runs/chunks are independent until mapped. Never merge speakers because labels or display names match. Do not retain cross-meeting voiceprints by default.
+Preserve overlap or multiple possible speakers. Provider labels from separate runs/chunks are independent until mapped. Imported detector observations can appear as simultaneous-speech evidence. `audio.overlapEvidence` binds a source label and up to 20,000 ordered, disjoint half-open time ranges to the recording hash or chunk manifest identity. Unknown speaker attribution remains unknown. The [schema and matching rules](../src/domain/overlap-evidence.ts) define the contract. Never merge speakers because labels or display names match. Do not retain cross-meeting voiceprints by default.
 
 #### Listening and identification workspace
 
@@ -76,7 +74,7 @@ During full-recording playback, present a responsive visual stage with one label
 
 Provide English and Simplified Chinese throughout the application, including controls, guidance, errors, dialogs, accessible names and status announcements. UI language is independent of the recording's language. Preserve user content and stable IDs when switching; retain the selection locally, handle missing translations without exposing keys, and verify long text, mobile layout and screen readers in both languages. The saved language selection covers the main controls and known application messages. Unrecognized messages retain their original text; full message coverage and physical-device and screen-reader acceptance remain open.
 
-Settings provides Appearance, API & models, Storage and About tabs without discarding unsaved form entries when switching tabs. Storage groups local storage, the read-only monitor and the speaker-model cache; About contains source and build information. These panels sit outside the credential form, while its mounted owner preserves drafts and update guards. The appearance panel distinguishes the language save flow from immediately saved appearance choices and previews the current theme, palette, font and size. It provides a bounded set of local font stacks that fall back when a font is unavailable. Language and provider settings retain their explicit save flow. Font preferences do not enter meeting backups or provider requests, and clearing keys does not clear the font preference.
+Settings provides Appearance, AI & models, Storage and About tabs without discarding unsaved form entries when switching tabs. Storage groups local storage, the read-only monitor and the speaker-model cache; About contains source and build information. The settings form owner preserves drafts and update guards. The appearance panel distinguishes the language save flow from immediately saved appearance choices and previews the current theme, palette, font and size. It provides a bounded set of local font stacks that fall back when a font is unavailable. Language and provider settings retain their explicit save flow. Font preferences are local and do not enter meeting backups or cloud requests.
 
 The [interactive concept](design/speaker-review-prototype.html) uses invented timing data to demonstrate the layout. It does not analyze uploaded recordings or connect to meeting data.
 
@@ -157,7 +155,7 @@ The review screen can expand the cited revisions together in citation order and 
 
 Optional selective review keeps its source revisions and saved responses. It checks local record headroom before each provider request rather than reserving every possible response in advance. If a later request no longer fits, it stops before that request and leaves saved responses available; backing up alone does not free space. Coverage counts represent consulted passages, not complete review or a quality score.
 
-Long transcripts may require a bounded plan of up to eight evidence-extraction requests plus one synthesis request. Before sending, show the full stage count, destination and known/unknown charge; one confirmation covers the remaining sequential steps. Save successful steps before proceeding, stop on every error and never automatically resume after reload. Explicit retry of a failed/unknown step requires a billing-review acknowledgement. Keep all source fragments and revision references; do not silently truncate or promise arbitrary-length support. Extraction and synthesis remain unverified model claims requiring human review. See the owner acceptance pack for real-data quality gates.
+Long transcripts may require a bounded plan of up to 32 evidence-extraction requests, intermediate merges where needed, and one final synthesis. Before sending, show the full stage count, destination and known/unknown charge; one confirmation covers the remaining sequential steps. Save successful steps before proceeding, stop on every error and never automatically resume after reload. Explicit retry of a failed/unknown step requires a billing-review acknowledgement. Keep all source fragments and revision references; do not silently truncate or promise arbitrary-length support. Extraction and synthesis remain unverified model claims requiring human review. See the owner acceptance pack for real-data quality gates.
 
 A synthesized note can retain up to 500 distinct source revisions, matching five cited extraction facts of up to 100 source revisions each. Duplicate references are deduplicated without dropping distinct evidence. If saved extractions could exceed this bound, synthesis stops before sending a new request and the saved steps remain available in a backup. A prior response that an older build rejected may not have been saved and is not recovered by this change. Update all open tabs before using meetings with more than 100 citations per note: older builds cannot read those records or backups.
 
@@ -167,7 +165,7 @@ Support human-readable Markdown/TXT and versioned JSON. A full meeting backup al
 
 Long-recording attachment uses a versioned content identity independent of meeting ID and import time. A replacement is staged, validated against the expected recording and meeting version, then published in one IndexedDB transaction; failure preserves prior audio and voice evidence. Matching legacy manifests retain their existing identity in the live meeting, while new JSON/ZIP exports use a portable identity. Re-export an old backup from the original browser where its valid manifest remains available; do not infer recording identity from filename, length or duration alone. Update all tabs before using version-2 manifests; older builds reject that shape.
 
-Chunk audio, per-chunk speech, transcript pages, attempts and acoustic stores remain excluded from backups. Completed results missing in a restored browser block further transcription before consent or a provider request. Continue in the original browser retaining the results, or deliberately create a separate meeting for a new confirmed transcription. Unknown outcomes retain explicit account-review requirements after restore. This safe refusal does not complete the checkpoint-complete backup planned in QF04. Additional staging space, physical storage limits and device behavior require measured acceptance.
+Chunk audio, transcript pages and acoustic stores are excluded from backups. ZIP can carry eligible completed per-chunk speech results with matching recording identity. Completed results missing in a restored browser block further transcription before consent or a provider request. Continue in the original browser retaining the results, or deliberately create a separate meeting for a new confirmed transcription. Unknown outcomes retain explicit account-review requirements after restore. This safe refusal does not complete the checkpoint-complete backup planned in QF04. Additional staging space, physical storage limits and device behavior require measured acceptance.
 
 Deleting a meeting removes its local audio, chunks, revisions, and jobs according to the documented storage transaction. It cannot retract downloaded exports or promise deletion of provider-side copies. No automatic email, ERP write, KB write, or other external publication is part of P0.
 
@@ -198,7 +196,7 @@ Apply iPhone standalone safe areas, opaque theme-aware top surfaces, at least 16
 | Play recording | Available only if its audio is saved locally |
 | Import a locally supported file or transcript | Available; unsupported conversion stays unavailable |
 | Export saved data | Available |
-| Start or resume cloud AI | Requires network, key, and explicit authorization |
+| Start or resume cloud AI | Requires a network connection, valid Pomelo session and explicit authorization |
 | Continue work after tab closure | Not guaranteed |
 | Synchronize another device | Not part of P0 |
 

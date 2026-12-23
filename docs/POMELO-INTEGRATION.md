@@ -1,33 +1,34 @@
-# Meeting Memo on Pomelo AI credit
+# Pomelo AI integration
 
-Owner decision, 2026-12-08: Meeting Memo becomes the first standalone app on the Pomelo App Contract v1 ([pomelo-app-sdk](https://github.com/yapweijun1996/pomelo-app-sdk), design doc https://claude.ai/artifact/YbCJtaTLHWYkNkpdn39s8p). It signs in with Pomelo and runs only on the company's Pomelo AI credit. BYOK is removed: no OpenAI or OpenRouter key is entered, stored or sent by this app.
+Owner decision, 2026-12-08: use Pomelo sign-in and Pomelo AI credit for Meeting Memo. The checked-in browser client implements the integration locally in [src/pomelo/](../src/pomelo/). This document describes the checked-in boundaries. Live service readiness, account access and a successful paid production run require separate verification.
 
-This plan supersedes the BYOK parts of AGENTS.md, README.md and docs/PROVIDERS.md. Everything else (browser-first processing, speaker continuity, evidence, no automatic retry of paid requests, local recovery) stays.
+## Browser contract
 
-## What changes
-
-| Area | Today (BYOK) | After |
+| Surface | Request or behavior | Source |
 | --- | --- | --- |
-| Sign-in | none | "Sign in with Pomelo" (OAuth PKCE via `createPomeloAuth`); signed-out users see only the sign-in screen and their local meetings |
-| Credentials | keys in IndexedDB (`src/providers/credentials.ts`) | Pomelo access token (15 min) + rotating refresh token; keys, key-check and key UI deleted |
-| Speech | `api.openai.com/v1/audio/transcriptions` or OpenRouter | `gateway.pomelostem.com/v1/audio/transcriptions` |
-| Memo / chat / agent | `api.openai.com/v1/responses`, OpenRouter chat completions, pi-ai adapters | `gateway.pomelostem.com/v1/responses` and `/v1/chat/completions` with the Pomelo token as the API key; pi-ai keeps working because it only needs a base URL and key |
-| Provider choice | user picks OpenAI or OpenRouter + model | one provider "pomelo"; model list from the gateway `/v1/models`; model ids are gateway aliases |
-| Cost | local estimate | real points from the gateway; balance from `/apps/api/v1/me`; `429 budget_exhausted` shows "Top up in Pomelo" |
-| Action items | export only | "Create Pomelo tickets" through the company MCP (`pomelo.tickets.write`), as an explicit user action |
-| Hosting | GitHub Pages under `/PWA-AI-Meeting-Memo-BYOK/` | `https://memo.pomelostem.com/` at root path, Cloud Build to Cloud Run (no GitHub Actions); base path changes from `/PWA-AI-Meeting-Memo-BYOK/` to `/` |
+| Standalone sign-in | Public app ID `meeting-memo`. OAuth authorization code with PKCE, issuer `/apps/meeting-memo/oauth/authorize`, `/oauth/token` and `/oauth/revoke` under the same app prefix. Register the full origin plus Vite base path as the redirect URI, including the trailing slash. | [session.ts](../src/pomelo/session.ts) |
+| Account | Bearer-authenticated `/apps/api/v1/me` reads company/account and available credit. Sign-in tokens, refresh state and account data use browser local storage in standalone mode. | [session.ts](../src/pomelo/session.ts) |
+| Speech and standard notes | Gateway `/v1/audio/transcriptions` and `/v1/responses`. The selected adapter and model determine the request shape. | [api.ts](../src/providers/api.ts) |
+| Pi, chat and rewrite | Pi selects the Responses or chat-completions adapter against the same gateway. Contextual rewrite uses Responses. | [memo-agent-transport.ts](../src/providers/memo-agent-transport.ts), [meeting-chat.ts](../src/jobs/meeting-chat.ts), [contextual-rewrite.ts](../src/providers/contextual-rewrite.ts) |
+| Credit and recovery | Account balance and top-up are issuer features. Speech point estimates are model- and duration-dependent. Local intent, attempt and result records preserve explicit review of interrupted paid submissions. | [pricing.ts](../src/pomelo/pricing.ts), [jobs/](../src/jobs/) |
 
-Data stays where it is: recordings, transcripts, memos and speaker evidence remain in this browser's IndexedDB, scoped by company id from the token so two companies on one device never see each other's meetings.
+Defaults and public build overrides are defined in [config.ts](../src/pomelo/config.ts). `VITE_POMELO_ISSUER` changes the issuer origin and `VITE_POMELO_GATEWAY` changes the gateway base URL, including its version prefix. `VITE_POMELO_SIGNIN=1` opens sign-in in a production build. The [Docker build](../Dockerfile) sets it; the retained Pages workflow does not. These are public values. A different issuer or gateway origin also needs the `connect-src` allowlist in [index.html](../index.html) and corresponding CORS settings. The embedded host has its own origin checks.
 
-## Steps
+The app's Settings exposes separate model-family selections and model IDs. It has no provider-key entry. Startup attempts to clear legacy keys from the settings record and ignores those keys in memory if the write fails. Legacy field names remain for compatibility. The normal paid path sends the Pomelo bearer token. See [settings initialization](../src/providers/credentials.ts).
 
-1. Add `@pomelo/app-sdk` (git dependency) and a `src/pomelo/` module: auth, gateway base URL, `/auth/callback` route, account chip (company, credit balance, sign out).
-2. Replace `Provider = "openai" | "openrouter"` with `"pomelo"`; route all four call sites (`providers/api.ts`, `providers/memo-agent-transport.ts`, `providers/contextual-rewrite.ts`, `jobs/meeting-chat.ts`, `jobs/memo-agent.ts`) through the gateway base URL; delete key storage, key check and key UI. Settings migration drops stored keys from IndexedDB on first run.
-3. Map current model choices to gateway aliases (speech: the Scribe and gpt transcribe models; memo: gpt-6-luna). Missing aliases are added on the Pomelo side, not hard-coded here.
-4. Credit UX: balance in the header, confirm dialog shows points instead of US$ estimates, `budget_exhausted` stops the job without retry and keeps the checkpoint.
-5. Hosting move to `memo.pomelostem.com` (Cloud Build + Cloud Run, static), base path `/`, service-worker scope and cache names updated; the GitHub Pages site shows a "moved" page.
-6. Tests: unit tests for the token/gateway layer with mocked fetch, e2e sign-in with a mocked Pomelo, existing suites with the new provider.
+Saved meetings use the browser origin's IndexedDB. The OAuth account's company ID is present in account metadata. The repository does not key meeting storage by company, and changing accounts does not isolate local meetings. Use browser profiles or separate origins where local data must be isolated. [Meeting store](../src/storage/repository.ts)
 
-## Depends on Pomelo tickets
+## Embedded mode
 
-TK-1224 app registry, TK-1225 app sign-in and gateway tokens, TK-1226 gateway `/v1/audio/transcriptions` and `/v1/responses` (must also cover the OpenRouter-hosted speech model used today), TK-1227 usage by app. Steps 1 to 4 can be built against mocks now; the switch to production waits for those tickets.
+A Pomelo OS iframe can opt in through `?host=os`. The bridge checks its configured host origin and supplies an access token held in page memory. The popup fallback uses the sign-in flow. A replacement embedded host must update the bridge and hosting frame and microphone policies together. The standalone app can run without this integration. [OS bridge](../src/pomelo/os-bridge.ts) · [Hosting headers](../hosting/server.mjs)
+
+## Handoff and activation
+
+- To retain the service, arrange issuer registration, redirect/CORS access, a company account with credit and gateway access to the selected models. Use the new owner's origin and deployment credentials.
+- To replace it, implement the issuer and gateway contracts above or adapt the checked-in clients. Verify supported model payloads, credit and error semantics, cross-origin behavior, and interruption recovery. Keep paid retries explicit. Local workflows remain usable signed out.
+- Company-scoped meeting storage, a gateway-driven model picker and Pomelo ticket creation were proposed in the original migration plan. The current code retains origin-scoped storage and configured model choices. The OAuth scope declaration alone does not provide a ticket creation UI.
+- [The multi-device recording adapter](RECORDING.md#opt-in-pomelo-network-adapter-provisional) has its own provisional service boundaries and activation requirements.
+
+## Local development and tests
+
+Use the [development commands](../README.md#development). `VITE_POMELO_MOCK=1` on the Vite dev server enables local sign-in/account fixture behavior. It does not emulate AI responses. Browser tests mock the account and gateway as needed. Keep development and synthetic credentials out of deployment artifacts. Live smoke scripts from the BYOK era are separate developer tooling and do not validate the app's Pomelo route. Verify real OAuth, gateway access, credit and CORS on the intended origin only as part of an authorized test.
