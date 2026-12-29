@@ -8,6 +8,7 @@ Owner decision, 2026-12-08: use Pomelo sign-in and Pomelo AI credit for Meeting 
 | --- | --- | --- |
 | Standalone sign-in | Public app ID `meeting-memo`. OAuth authorization code with PKCE, issuer `/apps/meeting-memo/oauth/authorize`, `/oauth/token` and `/oauth/revoke` under the same app prefix. Register the full origin plus Vite base path as the redirect URI, including the trailing slash. | [session.ts](../src/pomelo/session.ts) |
 | Account | Bearer-authenticated `/apps/api/v1/me` reads company/account and available credit. Sign-in tokens, refresh state and account data use browser local storage in standalone mode. | [session.ts](../src/pomelo/session.ts) |
+| Visitor | After the visitor confirms a transcription or standard memo, `POST /v1/anon/session` with `app: "meeting-memo"` and a browser-local UUID v4 obtains a 100-point grant. Bearer-authenticated `GET /v1/anon/session` checks the existing grant. The gateway matches the app ID to the request origin. | [visitor-session.ts](../src/pomelo/visitor-session.ts) |
 | Speech and standard notes | Gateway `/v1/audio/transcriptions` and `/v1/responses`. The selected adapter and model determine the request shape. | [api.ts](../src/providers/api.ts) |
 | Pi, chat and rewrite | Pi selects the Responses or chat-completions adapter against the same gateway. Contextual rewrite uses Responses. | [memo-agent-transport.ts](../src/providers/memo-agent-transport.ts), [meeting-chat.ts](../src/jobs/meeting-chat.ts), [contextual-rewrite.ts](../src/providers/contextual-rewrite.ts) |
 | Credit and recovery | Account balance and top-up are issuer features. Speech point estimates are model- and duration-dependent. Local intent, attempt and result records preserve explicit review of interrupted paid submissions. | [pricing.ts](../src/pomelo/pricing.ts), [jobs/](../src/jobs/) |
@@ -17,6 +18,13 @@ Defaults and public build overrides are defined in [config.ts](../src/pomelo/con
 The app's Settings exposes separate model-family selections and model IDs. It has no provider-key entry. Startup attempts to clear legacy keys from the settings record and ignores those keys in memory if the write fails. Legacy field names remain for compatibility. The normal paid path sends the Pomelo bearer token. See [settings initialization](../src/providers/credentials.ts).
 
 Saved meetings use the browser origin's IndexedDB. The OAuth account's company ID is present in account metadata. The repository does not key meeting storage by company, and changing accounts does not isolate local meetings. Use browser profiles or separate origins where local data must be isolated. [Meeting store](../src/storage/repository.ts)
+
+## Visitor processing
+
+- Free credit is scoped to this browser's device ID on the Meeting Memo origin. The client creates the grant only when needed, stores its device ID, token and expiry in app-scoped local storage, and reads `X-Pomelo-Anon-Remaining` after AI requests. An explicit later attempt can renew an expired token with the same device ID. Session details stay out of meeting exports.
+- Visitors send the same speech and standard memo payloads to the existing gateway endpoints with `Authorization: Bearer pga_...` and `X-Pomelo-App: meeting-memo`. Pomelo selects the models and enforces supported formats and the point budget. Free transcription is text-only. The gateway currently targets short WebM Opus and PCM WAV audio, with a 4 MiB file limit. A browser that records only MP4 can still save audio locally, and its recording needs sign-in for transcription. Usable duration and real provider quality require live verification.
+- The gateway can refuse a request while points remain if that request would exceed the balance. The app explains both insufficient and exhausted credit, keeps the local recording and saved results, and offers sign-in to continue. Switching between visitor and account billing requires fresh memo consent. An uncertain outcome never causes automatic resubmission.
+- Pi review, contextual rewriting, meeting chat, live-part transcription and hosting multi-device sessions use the account path. The multi-device preview retains its join-code guest workflow.
 
 ## Embedded mode
 

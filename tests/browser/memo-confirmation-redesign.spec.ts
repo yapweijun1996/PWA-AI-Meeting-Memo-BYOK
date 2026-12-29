@@ -26,8 +26,7 @@ async function prepare(page: Page, language: "en" | "zh-CN", withKey = true, mod
   if (language === "zh-CN") await changeTopbarLanguage(page, "zh-CN");
   await page.getByRole("tab", { name: language === "zh-CN" ? /会议笔记/ : /Meeting notes/ }).click();
   const connectKey = page.locator(".memo-review-panel").getByRole("link", { name: language === "zh-CN" ? "使用 Pomelo 登录" : "Sign in with Pomelo", exact: true });
-  if (withKey) await expect(connectKey).toHaveCount(0);
-  else await expect(connectKey).toBeVisible();
+  await expect(connectKey).toHaveCount(0);
   await page.getByRole("button", { name: language === "zh-CN" ? "生成会议笔记" : "Generate meeting notes", exact: true }).click();
   return meeting;
 }
@@ -83,12 +82,14 @@ for (const language of ["en", "zh-CN"] as const) {
   });
 }
 
-test("a missing Pomelo sign-in remains a blocker even after cost acknowledgment", async ({ page }) => {
+test("visitors can confirm standard notes while Pi review requires sign-in", async ({ page }) => {
   await prepare(page, "en", false);
   const dialog = page.getByRole("dialog", { name: "Generate new meeting notes" });
-  await expect(dialog).toContainText("Sign in or sign up with Pomelo");
-  await dialog.getByRole("checkbox", { name: "I understand the selected data will be sent and may incur API charges.", exact: true }).check();
-  await expect(dialog.getByRole("button", { name: "Generate new notes", exact: true })).toBeDisabled();
+  await expect(dialog).toContainText("Sign in with Pomelo to use Pi review.");
+  const generate = dialog.getByRole("button", { name: "Generate new notes", exact: true });
+  await expect(generate).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /meeting details will be sent.*free points/ }).check();
+  await expect(generate).toBeEnabled();
 });
 
 test("dark theme and largest text retain visible consent and actions on a narrow screen", async ({ page }, info) => {
@@ -132,25 +133,30 @@ for (const action of ["Review transcript", "Review fields"] as const) {
   });
 }
 
-test("an open confirmation follows credential availability changed by another tab", async ({ page, context }) => {
+test("changing the billing session in another tab requires fresh consent", async ({ page, context }) => {
   let providerPosts = 0;
   context.on("request", request => {
     if (request.method() === "POST" && request.url().startsWith("https:")) providerPosts++;
   });
   await prepare(page, "en", false);
   const dialog = page.getByRole("dialog", { name: "Generate new meeting notes" });
-  await dialog.getByRole("checkbox", { name: /I understand the selected data/ }).check();
+  const freeConsent = dialog.getByRole("checkbox", { name: /meeting details will be sent.*free points/ });
+  const accountConsent = dialog.getByRole("checkbox", { name: /I understand the selected data/ });
   const generate = dialog.getByRole("button", { name: "Generate new notes", exact: true });
-  await expect(generate).toBeDisabled();
+  await freeConsent.check();
+  await expect(generate).toBeEnabled();
   // Signing in or out of Pomelo in another tab updates the open dialog through the storage event.
   const signedIn = JSON.parse(readFileSync("tests/browser/helpers/pomelo-signed-in.json", "utf8")).origins[0].localStorage[0].value as string;
   const settings = await context.newPage();
   await settings.goto("./#/settings");
   await settings.evaluate(value => localStorage.setItem("meeting-memo:pomelo-session-v1", value), signedIn);
+  await expect(accountConsent).not.toBeChecked();
+  await expect(generate).toBeDisabled();
+  await accountConsent.check();
   await expect(generate).toBeEnabled();
   await settings.evaluate(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
+  await expect(freeConsent).not.toBeChecked();
   await expect(generate).toBeDisabled();
-  await expect(dialog).toContainText("Sign in or sign up with Pomelo");
   expect(providerPosts).toBe(0);
 });
 

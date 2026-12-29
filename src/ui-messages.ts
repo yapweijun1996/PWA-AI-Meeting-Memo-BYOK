@@ -1,4 +1,6 @@
 // Translate only application-owned fixed messages; never rewrite user content.
+import { translateVisitorMessage } from "./pomelo/visitor-messages";
+
 const messages: Record<string, string> = {
   "The provider reported a different Pi model route. Review the saved response before continuing.": "服务商报告了不同的 Pi 模型路线；继续前请核对已保存的回应。",
   "Pi review requires a supported explicit model route. Choose a supported model in Settings.": "Pi 复核需要受支持的明确模型路线，请在设置中选择支持的模型。",
@@ -179,6 +181,8 @@ const messages: Record<string, string> = {
 };
 
 export function translateMessage(message: string, language: string): string {
+  const visitor = translateVisitorMessage(message, language);
+  if (visitor) return visitor;
   if (language !== "zh-CN") return message;
   if (Object.prototype.hasOwnProperty.call(messages, message)) return messages[message];
   const step = /^(Memo step|Saved memo step) (\d+)\/(\d+)\.(?: Keep this page open\.)?$/.exec(message);

@@ -66,6 +66,8 @@ import {
 } from "./providers/credentials";
 import { PwaStatus } from "./pwa/status";
 import { isPomeloOsEmbedded } from "./pomelo/embed";
+import { canUseVisitorAi } from "./pomelo/visitor-session";
+import { visitorMessage } from "./pomelo/visitor-messages";
 import { getMemoOsBridge } from "./pomelo/os-bridge";
 import { useSidebarCollapsed } from "./features/useSidebarCollapsed";
 import { useUiLanguage } from "./ui-language";
@@ -811,7 +813,9 @@ export default function App() {
                   <div>
                     <strong>{t("A workspace that puts you in control.", "让您掌控自己的工作空间。")}</strong>
                     <p>
-                      {t("Saved locally. Sent to Pomelo AI only with your permission, billed to your company's AI credit.", "数据保存在本地，只在您同意后发送到 Pomelo AI，并从公司的 AI 积分扣费。")}
+                      {canUseVisitorAi()
+                        ? visitorMessage("shortRecording", uiLanguage)
+                        : t("Saved locally. Sent to Pomelo AI only with your permission, billed to your company's AI credit.", "数据保存在本地，只在您同意后发送到 Pomelo AI，并从公司的 AI 积分扣费。")}
                     </p>
                   </div>
                 </div>

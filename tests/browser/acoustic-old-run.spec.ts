@@ -764,8 +764,6 @@ test("suggests the most similar voice in speaker review and merges it reversibly
 
 for (const language of ["en", "zh-CN"] as const) {
   test(`discloses model licence sources and activates them by keyboard without model or API requests (${language})`, async ({ page, context, browserName }) => {
-    // Signed out of Pomelo: the remote confirmation must stay disabled.
-    await context.addInitScript(() => localStorage.removeItem("meeting-memo:pomelo-session-v1"));
     await page.setViewportSize({ width: 390, height: 844 });
     const chinese = language === "zh-CN";
     const label = (english: string, translated: string) => chinese ? translated : english;
@@ -837,7 +835,7 @@ for (const language of ["en", "zh-CN"] as const) {
         await continuity.uncheck();
         await continuity.check();
         await expect(continuity).toBeChecked();
-        await expect(dialog.getByRole("button", { name: label("Confirm and send 2 requests", "确认并发送 2 次请求"), exact: true })).toBeDisabled();
+        await expect(dialog.getByRole("button", { name: label("Confirm and send 2 requests", "确认并发送 2 次请求"), exact: true })).toBeEnabled();
         await expect(dialog).not.toContainText(label("no audio, transcript, vector or key is sent anywhere", "不会发送录音、转录、向量或密钥"));
       }
 
@@ -884,9 +882,6 @@ for (const language of ["en", "zh-CN"] as const) {
       if (!local) {
         await page.keyboard.press(nextItemKey);
         await expect(dialog.locator("summary").filter({ hasText: new RegExp(`^${label("Learn more", "了解更多")}$`) })).toBeFocused();
-        // Signed out: the dialog offers Pomelo sign-in in place instead of sending the person to Settings.
-        await page.keyboard.press(nextItemKey);
-        await expect(dialog.getByRole("button", { name: label("Sign in or sign up with Pomelo", "使用 Pomelo 登录 / 注册") })).toBeFocused();
       }
       await page.keyboard.press(nextItemKey);
       const cancel = dialog.getByRole("button", { name: label("Cancel", "取消"), exact: true });
@@ -894,10 +889,8 @@ for (const language of ["en", "zh-CN"] as const) {
       await expect(cancel).toBeInViewport({ ratio: 1 });
       const confirmation = dialog.getByRole("button", { name: local ? label("Download and analyze locally", "下载并在本地分析") : label("Confirm and send 2 requests", "确认并发送 2 次请求"), exact: true });
       await expect(confirmation).toBeInViewport({ ratio: 1 });
-      if (local) {
-        await page.keyboard.press(nextItemKey);
-        await expect(confirmation).toBeFocused();
-      }
+      await page.keyboard.press(nextItemKey);
+      await expect(confirmation).toBeFocused();
       expect(outgoing).toEqual([]);
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);

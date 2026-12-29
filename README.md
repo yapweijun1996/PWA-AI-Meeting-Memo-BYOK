@@ -1,13 +1,13 @@
 # Meeting Memo
 
-Meeting Memo is a browser-first PWA for recording and importing meetings, correcting speaker attribution, and reviewing meeting notes against original evidence. Meetings and drafts live in this browser. Cloud transcription, notes, chat and rewrites use Pomelo sign-in and AI credit.
+Meeting Memo is a browser-first PWA for recording and importing meetings, correcting speaker attribution, and reviewing meeting notes against original evidence. Meetings and drafts live in this browser. Visitors get 100 free AI points for a short transcription and standard memo. Pomelo accounts use company AI credit for cloud processing.
 
 Start with [repository context](CONTEXT.md) for agent orientation, [features](FEATURES.md) for implementation status, and [current focus](task.md#current-focus) for backlog ownership.
 
 ## Use the workspace
 
 1. Create a meeting and attach a recording, paste a transcript, or import a supported transcript file. **Record meeting** captures from the microphone and offers optional tab audio on supported desktop browsers. Read [recording](docs/RECORDING.md) for interruptions, local recovery and transcription while recording.
-2. In **Settings → AI & models**, sign in with Pomelo for cloud processing and choose speech and note models. Review the data, model and cost information before confirming a request. Text import, local editing, playback and exports work while signed out. Use **How it works → Explore a synthetic example** to try local review.
+2. Review what will be sent before confirming transcription. Free transcription provides text. Sign in under **Settings → AI & models** to choose speech and note models, use other AI workflows, or continue after the free points run out. Local audio, editing and export remain available as you switch accounts. Use **How it works → Explore a synthetic example** to try local review.
 3. Use **Transcript** to correct passages and **Speakers** to listen, confirm names, merge or undo. Playback follows source timing. Allow automatic voice continuity when timed speaker labels and the local model are available. Short, conflicting or overlapping evidence can leave identities unresolved. Names remain optional.
 4. Choose a memo type and select **Generate meeting notes**. Review cited revisions and the saved original items. Changed sources require re-review. A new generation preserves earlier human versions. Eligible requests can use Pi selective review. See the [provider guide](docs/PROVIDERS.md) and [memo requirements](docs/PRODUCT.md#6-generate-and-review-a-memo).
 5. Export notes as Markdown/TXT or a meeting as JSON or ZIP. **Restore backup** makes a separate copy. Keep the original recording and check the recovery limits below before relying on a backup.
@@ -18,7 +18,7 @@ The multi-device flow behind `?preview=multidevice` demonstrates guest joining a
 
 Meeting documents, source revisions, recordings and recovery state live in app-scoped IndexedDB. Standalone Pomelo session data uses origin local storage. Embedded Pomelo OS tokens stay in memory. Keep session credentials out of exports, logs and app artifacts. The browser's origin and profile are the storage trust boundary. Data does not migrate automatically between hostnames.
 
-After the PWA shell is cached, saved meetings, local audio, editing, review and export can work offline. Cloud operations need a working Pomelo session and connection. Optional YouTube references connect only after an explicit load and are excluded from AI input.
+After the PWA shell is cached, saved meetings, local audio, editing, review and export can work offline. Cloud operations need a Pomelo connection and either free points or a signed-in session. Optional YouTube references connect only after an explicit load and are excluded from AI input.
 
 ## Processing boundaries
 

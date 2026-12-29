@@ -19,6 +19,8 @@ import {
 import { saveRecordingAsMeeting } from "./recording-save";
 import { LivePartTranscriber, type LiveSpeechStatus } from "../jobs/live-part-speech";
 import { getKey, getSelection } from "../providers/credentials";
+import { canUseVisitorAi } from "../pomelo/visitor-session";
+import { visitorMessage } from "../pomelo/visitor-messages";
 import { estimateSpeechPoints } from "../pomelo/pricing";
 import { getSessionApi, multiDevicePreview, type HostSession } from "../multidevice/session-api";
 import { HostPanel } from "./multidevice/HostPanel";
@@ -108,7 +110,7 @@ export function Recorder({
         ? new LivePartTranscriber(recorder.current.id, getSelection("speech"), () => transcriber.current && setSpeechStatus(transcriber.current.status()))
         : null;
       setSpeechStatus(transcriber.current?.status());
-      if (inviteOthers && multiDeviceAvailable) setHost(await getSessionApi().create(title));
+      if (inviteOthers && multiDeviceAvailable && signedIn) setHost(await getSessionApi().create(title));
       setStatus(recorder.current.status());
       setPhase("live");
     } catch (err) {
@@ -229,16 +231,19 @@ export function Recorder({
             </label>
             {multiDeviceAvailable && !continueSession && (
               <label className="recorder-consent">
-                <input type="checkbox" checked={inviteOthers} onChange={(e) => setInviteOthers(e.target.checked)} />
+                <input type="checkbox" checked={inviteOthers && signedIn} disabled={!signedIn} onChange={(e) => setInviteOthers(e.target.checked)} />
                 <span>
                   {t("Invite other phones to record too", "邀请其他手机一起录")} <span className="pill multidevice-preview">{t("Preview", "预览")}</span>
                   <small className="muted">
-                    {t("Show a QR code and a 6-digit code. Each phone records its own microphone and sends its parts to you.", "显示二维码和 6 位码。每部手机录自己的麦克风，并把录音分段发给你。")}
+                    {signedIn
+                      ? t("Show a QR code and a 6-digit code. Each phone records its own microphone and sends its parts to you.", "显示二维码和 6 位码。每部手机录自己的麦克风，并把录音分段发给你。")
+                      : t("Sign in with Pomelo to invite other devices.", "登录 Pomelo 后可邀请其他设备。")}
                   </small>
                 </span>
               </label>
             )}
             <p className="small muted">
+              {canUseVisitorAi() && `${visitorMessage("shortRecording", language)} `}
               {t(
                 "Audio is saved on this device every second. Nothing is sent to AI unless you transcribe. On iPhone and iPad keep Meeting Memo open with the screen on: the system stops web recording when the app is in the background.",
                 "录音每秒保存到本设备；不转写就不会发送给 AI。iPhone / iPad 上请保持 Meeting Memo 在前台并保持屏幕亮着：App 切到后台时系统会中断网页录音。",

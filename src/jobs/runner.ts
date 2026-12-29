@@ -23,6 +23,7 @@ import {
 import { buildMemoInput } from "../providers/memo-input";
 import type {MemoAgentPlan} from "../domain/model";
 import { checkpointStandardReceipt, hasPendingAgentReceipt, StandardReceiptSaveError } from "./agent-recovery";
+import { canUseVisitorAi } from "../pomelo/visitor-session";
 let controller: AbortController | undefined;
 let activeMeetingId: string | undefined;
 export const isProcessingMeeting = (id: string) =>
@@ -92,8 +93,8 @@ export async function runJob(
     );
   const outputLanguage = confirmed?.outputLanguage ?? getMemoOutputLanguage();
   const provider = selection.provider === "openai" ? "OpenAI" : "OpenRouter";
-  const key = getKey(selection.provider);
-  if (!key) throw new Error(`Add your ${provider} key in Settings first.`);
+  const key = getKey(selection.provider) || (canUseVisitorAi() ? null : "");
+  if (key === "") throw new Error(`Add your ${provider} key in Settings first.`);
   const audio = stage === "speech" ? await getAudio(m.id) : undefined;
   if (stage === "speech" && !audio)
     throw new Error("Attach the original recording before transcription.");

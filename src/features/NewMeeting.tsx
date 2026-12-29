@@ -16,6 +16,8 @@ import { attachLongRecording, isLongRecordingCandidate } from "../audio/long-imp
 import { Modal } from "../components/ui";
 import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
+import { canUseVisitorAi } from "../pomelo/visitor-session";
+import { visitorMessage } from "../pomelo/visitor-messages";
 export function NewMeeting({
   onClose,
   onCreated,
@@ -201,6 +203,7 @@ export function NewMeeting({
               ? `${(file.size / 1024 / 1024).toFixed(1)} MB · ${t("stays on this device until you confirm", "确认发送前保留在本设备")}`
               : t("Drag or browse · up to 4 GiB, subject to device storage", "拖放或浏览文件 · 最大 4 GiB，受设备存储限制")}
           </small>
+          {canUseVisitorAi() && <small>{visitorMessage("shortRecording", language)}</small>}
           <input
             aria-label={t("Audio recording", "会议录音")}
             type="file"

@@ -5,6 +5,7 @@ import { id, MAX_JOBS, type Job, type Meeting } from "../domain/model";
 import { replaceTranscript } from "../domain/operations";
 import { ProviderError, transcribe } from "../providers/api";
 import { getKey, getSpeechEstimate, type Selection } from "../providers/credentials";
+import { canUseVisitorAi } from "../pomelo/visitor-session";
 import { getChunkSpeech, listChunkSpeechIndexes, putChunkSpeech } from "../storage/chunk-speech-store";
 import { getLongAudioChunk, getLongAudioManifest } from "../storage/long-audio-store";
 import {
@@ -44,6 +45,8 @@ export async function getChunkedProgress(m: Meeting): Promise<{ total: number; d
 
 type Confirmed = {
   selection: Selection;
+  /** Keep the billing choice fixed if local preparation preceded this run. */
+  visitor?: boolean;
   reviewedChunks?: number[];
   onProgress?: (progress: { done: number; total: number; index: number }) => void;
   acoustic?: {
@@ -68,8 +71,10 @@ export async function runChunkedSpeech(m: Meeting, confirmed: Confirmed): Promis
     throw new Error("Meeting history limit reached. Back up this meeting and create a new one before further processing.");
   const selection = confirmed.selection;
   const provider = selection.provider === "openai" ? "OpenAI" : "OpenRouter";
-  const key = getKey(selection.provider);
-  if (!key) throw new Error(`Add your ${provider} key in Settings first.`);
+  const accountKey = getKey(selection.provider);
+  const visitor = confirmed.visitor ?? (!accountKey && canUseVisitorAi());
+  const key = visitor ? null : accountKey;
+  if (key === "") throw new Error(`Add your ${provider} key in Settings first.`);
   const manifest = await getLongAudioManifest(m.id);
   if (!manifest) throw new Error("The chunk manifest is missing. Reattach or restore the long recording before transcription.");
   if (manifest.manifestSha256 !== audioMeta.chunked.manifestSha256 || manifest.chunks.length !== audioMeta.chunked.chunkCount)

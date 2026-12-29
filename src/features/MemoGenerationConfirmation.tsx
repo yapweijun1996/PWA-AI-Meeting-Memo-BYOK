@@ -1,4 +1,5 @@
 import { PomeloSignInPrompt } from "./settings/PomeloAccount";
+import { visitorMessage } from "../pomelo/visitor-messages";
 import { useState } from "react";
 import { blueprints, type MemoTemplate } from "../domain/memo-templates";
 import { Button, Field } from "../components/controls";
@@ -45,6 +46,7 @@ export function MemoGenerationConfirmation({
   meeting,
   confirmation,
   language,
+  visitorCredit,
   costAcknowledged,
   reviewedRetry,
   onCostAcknowledged,
@@ -58,6 +60,7 @@ export function MemoGenerationConfirmation({
   meeting: Meeting;
   confirmation: MemoConfirmation;
   language: UiLanguage;
+  visitorCredit?: number;
   costAcknowledged: boolean;
   reviewedRetry: boolean;
   onCostAcknowledged: (value: boolean) => void;
@@ -79,14 +82,17 @@ export function MemoGenerationConfirmation({
   const template = agentPlan ? agentPlan.template : confirmation.template;
   const savedFinal = Boolean(routeLocked && agentPlan && hasSavedAgentFinal(meeting, agentPlan));
   const requestLimitReached = Boolean(agentPlan && remainingAgentRequests(agentPlan) === 0);
-  const missingKey = !(savedFinal && requestLimitReached) && !getKey(selection.provider);
+  const visitor = visitorCredit !== undefined;
+  const visitorExhausted = visitorCredit === 0;
+  const visitorMemo = visitor && !agentPlan;
+  const missingKey = !(savedFinal && requestLimitReached) && !visitorMemo && !getKey(selection.provider);
   const localRecovery = savedFinal && (requestLimitReached || missingKey);
   const needsRetryReview = !localRecovery && needsMemoBillingReview(meeting, confirmation);
   const planError = confirmation.agentPlanError ?? confirmation.planError;
   const requestLimit = route ? formatAgentRequestBytes(agentRequestBytes(route)) : "";
   const planBlocked = Boolean(planError && !agentPlan);
   const requestBlocked = requestLimitReached && !localRecovery;
-  const canGenerate = !missingKey && !planBlocked && !requestLimitReached && costAcknowledged && (!needsRetryReview || reviewedRetry);
+  const canGenerate = !missingKey && !visitorExhausted && !planBlocked && !requestLimitReached && costAcknowledged && (!needsRetryReview || reviewedRetry);
   const recoveryDescription = t("Recover notes from the saved final response and frozen source evidence. Nothing is sent to a provider.", "根据已保存的最终回应和冻结的来源证据恢复笔记，不会向服务商发送任何内容。");
   const recoverButton = <Button type="button" className={localRecovery ? "button primary" : "button secondary"} onClick={() => onGenerate("recover")}>{t("Recover saved notes", "恢复已保存的笔记")}</Button>;
   const checks = [
@@ -102,20 +108,20 @@ export function MemoGenerationConfirmation({
       <section className="memo-confirm-section" aria-labelledby="memo-settings-title">
         <h3 id="memo-settings-title"><Icon glyph={Settings2} size="control" />{t("Generation settings", "生成设置")}</h3>
         <dl className="memo-confirm-settings">
-          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{selection.provider === "openai" ? t("Pomelo AI Gateway · OpenAI models", "Pomelo AI Gateway · OpenAI 模型") : t("Pomelo AI Gateway · OpenRouter models", "Pomelo AI Gateway · OpenRouter 模型")}</dd></div>
-          <div><dt>{t("AI model", "AI 模型")}</dt><dd>{selection.model}</dd></div>
+          <div><dt>{localRecovery ? t("Original provider", "原服务商") : t("Provider", "接收方")}</dt><dd>{visitorMemo ? "Pomelo AI Gateway" : selection.provider === "openai" ? t("Pomelo AI Gateway · OpenAI models", "Pomelo AI Gateway · OpenAI 模型") : t("Pomelo AI Gateway · OpenRouter models", "Pomelo AI Gateway · OpenRouter 模型")}</dd></div>
+          <div><dt>{t("AI model", "AI 模型")}</dt><dd>{visitorMemo ? t("Selected by Pomelo", "由 Pomelo 选择") : selection.model}</dd></div>
           <div><dt>{t("Memo type","纪要类型")}</dt><dd>{template ? t(...blueprints[template].name) : t("Meeting notes", "会议笔记")}</dd></div>
           <div><dt>{t("Output language", "输出语言")}</dt><dd>{memoLanguageLabel(confirmation.outputLanguage ?? "meeting", language)}</dd></div>
           <div><dt>{t("Data source", "数据来源")}</dt><dd>{agentPlan ? t("Selected excerpts, speakers and context", "选取的片段、说话人和背景") : t("Transcript, speakers and context", "转录、说话人和背景")}</dd></div>
           <div><dt>{t("Transcript size", "转录规模")}</dt><dd>{t(`${meeting.segments.length.toLocaleString()} passages`, `${meeting.segments.length.toLocaleString()} 段`)}</dd></div>
-          <div><dt>{t("Estimated cost", "预计费用")}</dt><dd>{localRecovery ? t("No new API charge", "无新增 API 费用") : t("Unknown; provider may charge", "未知；服务商可能收费")}</dd></div>
+          <div><dt>{t("Estimated cost", "预计费用")}</dt><dd>{localRecovery ? t("No new API charge", "无新增 API 费用") : visitorMemo ? t("Uses free AI points", "使用免费 AI 积分") : t("Unknown; provider may charge", "未知；服务商可能收费")}</dd></div>
         </dl>
         <details className="memo-confirm-details">
           <summary>{t("Technical details", "技术详情")}</summary>
           <p>{localRecovery ? t("Saved responses and source evidence are validated in this browser. No API key is needed.", "在此浏览器中校验已保存的回应和来源证据，不需要 API 密钥。") : agentPlan
             ? t("Selected transcript excerpts, speaker names and meeting context (title, date, timezone, languages, type and glossary) are sent. This is not a complete transcript review.", "会发送选取的转录片段、说话人姓名和会议背景（标题、日期、时区、语言、类型和术语）。这不代表完整审阅转录。")
             : t("Transcript, speaker names and meeting context (title, date, timezone, languages, type and glossary) are sent.", "会发送转录、说话人姓名和会议背景（标题、日期、时区、语言、类型和术语）。")}</p>
-          {!localRecovery && selection.provider === "openrouter" && <p>{t("OpenRouter routes the request to a model provider.", "OpenRouter 会将请求转发给模型服务商。")}</p>}
+          {!localRecovery && !visitorMemo && selection.provider === "openrouter" && <p>{t("OpenRouter routes the request to a model provider.", "OpenRouter 会将请求转发给模型服务商。")}</p>}
           {!localRecovery && <p>{t("Review your provider's data retention policy for your account.", "请查看服务商对您账户的数据保留政策。")}</p>}
         </details>
       </section>
@@ -132,7 +138,7 @@ export function MemoGenerationConfirmation({
 
       <section className="memo-confirm-section" aria-labelledby="memo-review-title">
         <h3 id="memo-review-title"><Icon glyph={Sparkles} size="control" />{t("Optional review", "可选复核")}</h3>
-        {supportsAgentMemo(selection) ? <>
+        {visitor && !agentPlan ? <p className="memo-confirm-hint">{t("Sign in with Pomelo to use Pi review.", "登录 Pomelo 后可使用 Pi 复核。")}</p> : supportsAgentMemo(selection) ? <>
           <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={!!agentPlan || !!confirmation.agentPlanError} onChange={event => {
             onCostAcknowledged(false);
             onReviewedRetry(false);
@@ -160,27 +166,34 @@ export function MemoGenerationConfirmation({
 
       <section className="memo-confirm-section memo-confirm-cost" aria-labelledby="memo-cost-title">
         <h3 id="memo-cost-title"><Icon glyph={Wallet} size="control" />{t("Cost & processing", "费用与处理")}</h3>
-        <p>{localRecovery ? t("Local recovery makes no API request and creates no new provider charge. Previous attempts may already have been charged.", "本地恢复不会发送 API 请求，也不会产生新的服务商费用。之前的请求可能已经收费。") : t("API requests may incur charges. Keep this page open; cancellation does not guarantee remote processing or billing stops. The app does not automatically retry.", "API 请求可能产生费用。请保持页面打开；取消不保证远端处理或计费停止。应用不会自动重试。")}</p>
+        <p>{localRecovery ? t("Local recovery makes no API request and creates no new provider charge. Previous attempts may already have been charged.", "本地恢复不会发送 API 请求，也不会产生新的服务商费用。之前的请求可能已经收费。") : visitorMemo ? visitorMessage("shortRecording", language) : t("API requests may incur charges. Keep this page open; cancellation does not guarantee remote processing or billing stops. The app does not automatically retry.", "API 请求可能产生费用。请保持页面打开；取消不保证远端处理或计费停止。应用不会自动重试。")}</p>
         {plan && !agentPlan && <p role="status">{t(`Long memo: ${plan.chunks.length} extraction requests${plan.merges?.length ? `, ${plan.merges.length} merge requests` : ""} and one synthesis request. ${plan.results.filter(Boolean).length} extraction steps are already saved. Total cost is unknown; each request may be charged. This confirmation authorizes the remaining steps in order. Any error stops the plan; reloading never resumes requests automatically.`, `长纪要：${plan.chunks.length} 次提取${plan.merges?.length ? `、${plan.merges.length} 次归并` : ""}和 1 次合成。已保存 ${plan.results.filter(Boolean).length} 步提取。总费用未知，每次请求均可能收费。本次确认允许按顺序执行剩余步骤；出现错误即停止，重新加载不会自动恢复请求。`)}</p>}
-        {!localRecovery && previousAttempts && <p>{t("Previous memo attempts may already be charged. Check provider billing; this confirmation submits a new paid request, not a free retry.", "之前的纪要请求可能已经收费。请核对服务商账单；本次确认将提交新的付费请求，不是免费重试。")}</p>}
+        {!localRecovery && previousAttempts && <p>{visitorMemo
+          ? t("Earlier attempts may have used free AI points. Confirming sends a new request.", "之前的尝试可能已使用免费 AI 积分。确认后会发送新请求。")
+          : t("Previous memo attempts may already be charged. Check provider billing; this confirmation submits a new paid request, not a free retry.", "之前的纪要请求可能已经收费。请核对服务商账单；本次确认将提交新的付费请求，不是免费重试。")}</p>}
         {savedFinal && !localRecovery && <div>
           <p className="memo-confirm-hint">{recoveryDescription}</p>
           {recoverButton}
         </div>}
-        {needsRetryReview && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={reviewedRetry} onChange={event => onReviewedRetry(event.target.checked)} /><span>{t("I reviewed the previous request outcome and billing. I authorize a new paid attempt for the unfinished step.", "我已核对之前请求的结果和账单，并允许为未完成步骤提交新的付费请求。")}</span></label>}
+        {needsRetryReview && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={reviewedRetry} onChange={event => onReviewedRetry(event.target.checked)} /><span>{visitorMemo
+          ? t("I checked the previous request and authorize a new attempt using free AI points.", "我已查看之前的请求，并同意使用免费 AI 积分重新尝试。")
+          : t("I reviewed the previous request outcome and billing. I authorize a new paid attempt for the unfinished step.", "我已核对之前请求的结果和账单，并允许为未完成步骤提交新的付费请求。")}</span></label>}
       </section>
     </div>
     <footer className="memo-confirm-footer">
-      {!localRecovery && <p className="memo-confirm-safety">{t("API requests may incur charges; cancellation may not stop remote processing or billing.", "API 请求可能收费；取消可能无法停止远端处理或计费。")}{previousAttempts && ` ${t("Previous attempts may already be charged.", "之前的请求可能已经收费。")}`}</p>}
+      {!localRecovery && !visitorMemo && <p className="memo-confirm-safety">{t("API requests may incur charges; cancellation may not stop remote processing or billing.", "API 请求可能收费；取消可能无法停止远端处理或计费。")}{previousAttempts && ` ${t("Previous attempts may already be charged.", "之前的请求可能已经收费。")}`}</p>}
       {agentPlan?.focus?.length && !localRecovery && <p className="memo-confirm-safety">{t(`Gap-fill review: reads ${agentPlan.focus.length} unread passage range(s) first; the result is merged into a copy of the current version, which stays unchanged.`, `补读复核：优先读取 ${agentPlan.focus.length} 段未读范围；完成后会合并进当前版本的副本，原版本不变。`)}</p>}
       {agentPlan && !localRecovery && <p className="memo-confirm-safety">{t("Up to 100 requests per review; total cost is unknown.", "每轮复核最多 100 次请求；总费用未知。")}</p>}
       {plan && !agentPlan && <p className="memo-confirm-safety">{t(`${plan.chunks.length - plan.results.filter(Boolean).length} extraction steps${plan.merges?.length ? `, ${plan.merges.filter(value => !value).length} merge steps` : ""} and one synthesis request remain; total cost is unknown.`, `还剩 ${plan.chunks.length - plan.results.filter(Boolean).length} 次提取${plan.merges?.length ? `、${plan.merges.filter(value => !value).length} 次归并` : ""}和 1 次合成；总费用未知。`)}</p>}
-      {needsRetryReview && !reviewedRetry && <p className="memo-confirm-blocker">{t("Review the previous request and billing in Cost & processing before continuing.", "继续前请在“费用与处理”中核对之前的请求和账单。")}</p>}
+      {needsRetryReview && !reviewedRetry && <p className="memo-confirm-blocker">{visitorMemo
+        ? t("Review the previous request in Cost & processing before continuing.", "继续前请在“费用与处理”中查看之前的请求。")
+        : t("Review the previous request and billing in Cost & processing before continuing.", "继续前请在“费用与处理”中核对之前的请求和账单。")}</p>}
       {requestBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(AGENT_REQUEST_LIMIT_MESSAGE, language)}</p>}
       {localRecovery && <p className="memo-confirm-hint">{t("A final response is saved. Recovering validates it locally; no additional provider request is allowed.", "最终回应已保存。恢复时仅在本地校验，不会再发送服务商请求。")}</p>}
       {planBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(planError!, language)}</p>}
-      {missingKey && !localRecovery && <p className="memo-confirm-blocker"><PomeloSignInPrompt t={t} onNavigate={onClose} /></p>}
-      {!localRecovery && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={costAcknowledged} onChange={event => onCostAcknowledged(event.target.checked)} /><span>{t("I understand the selected data will be sent and may incur API charges.", "我了解所选数据将被发送，并可能产生 API 费用。")}</span></label>}
+      {visitorMemo && visitorExhausted && <p className="memo-confirm-blocker" role="status">{visitorMessage("exhausted", language)}</p>}
+      {(missingKey || visitorExhausted) && !localRecovery && <div className="memo-confirm-blocker"><PomeloSignInPrompt t={t} onNavigate={onClose} /></div>}
+      {!localRecovery && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={costAcknowledged} onChange={event => onCostAcknowledged(event.target.checked)} /><span>{visitorMemo ? t("The transcript and meeting details will be sent to Pomelo AI using free points.", "转录和会议详情会发送给 Pomelo AI，并使用免费积分。") : t("I understand the selected data will be sent and may incur API charges.", "我了解所选数据将被发送，并可能产生 API 费用。")}</span></label>}
       <div className="modal-actions">
         <Button type="button" className="button secondary" onClick={onClose}>{t("Cancel", "取消")}</Button>
         {localRecovery ? recoverButton : <Button type="button" className="button primary" disabled={!canGenerate} onClick={() => onGenerate("generate")}>{t("Generate new notes", "生成新版笔记")}</Button>}

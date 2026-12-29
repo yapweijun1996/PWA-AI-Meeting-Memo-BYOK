@@ -4,8 +4,9 @@ import { Button } from "../../components/controls";
 import { Icon } from "../../components/Icon";
 import { showToast } from "../../components/ToastLayer";
 import { POMELO_SIGNIN_OPEN } from "../../pomelo/config";
+import { canUseVisitorAi, refreshVisitorBalance } from "../../pomelo/visitor-session";
 import { beginPomeloSignIn, pomeloTopUpUrl, refreshPomeloAccount, type PomeloAccount } from "../../pomelo/session";
-import { usePomeloSession } from "./PomeloAccount";
+import { usePomeloSession, useVisitorCredit } from "./PomeloAccount";
 
 type T = (en: string, zh: string) => string;
 
@@ -20,6 +21,8 @@ const compactPoints = (value: number) =>
 /** Always-visible AI credit balance, or a sign-in / sign-up entry when signed out. */
 export function TopbarAccount({ t }: { t: T }) {
   const { signedIn, account } = usePomeloSession();
+  const visitor = canUseVisitorAi();
+  const remaining = useVisitorCredit();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!signedIn) return;
@@ -28,6 +31,13 @@ export function TopbarAccount({ t }: { t: T }) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [signedIn]);
+  useEffect(() => {
+    if (!visitor) return;
+    const refresh = () => void refreshVisitorBalance();
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [visitor]);
 
   if (signedIn) {
     const unlimited = hasUnlimitedCredit(account);
@@ -55,8 +65,14 @@ export function TopbarAccount({ t }: { t: T }) {
     </a>;
   }
 
-  if (!POMELO_SIGNIN_OPEN) return null;
-  const cta = t("Sign up now and get 500 AI credit points", "立即注册领取 500 积分");
+  const visitorLabel = `${t("Free AI points left", "剩余免费 AI 积分")} ${compactPoints(remaining)}`;
+  if (!POMELO_SIGNIN_OPEN) return visitor ? <span className="topbar-credit" role="status" aria-label={visitorLabel} data-tooltip={visitorLabel}>
+    <Icon glyph={Coins} size="compact" />
+    <span className="topbar-credit-label">{t("Free AI points left", "剩余免费 AI 积分")}</span>
+    <strong>{compactPoints(remaining)}</strong>
+  </span> : null;
+  const signUp = t("Sign up now and get 500 AI credit points", "立即注册领取 500 积分");
+  const cta = visitor ? `${visitorLabel}. ${signUp}` : signUp;
   return <Button
     type="button"
     className="button primary compact topbar-signin"
@@ -80,6 +96,6 @@ export function TopbarAccount({ t }: { t: T }) {
   >
     <Icon glyph={LogIn} size="control" />
     <span className="topbar-signin-text">{t("Sign in", "登录")}<span className="topbar-signin-up">{t(" / Sign up", " / 注册")}</span></span>
-    <span className="topbar-signin-gift">{t("+500 pts", "送 500 积分")}</span>
+    <span className="topbar-signin-gift">{visitor ? `${compactPoints(remaining)} ${t("free pts", "免费积分")}` : t("+500 pts", "送 500 积分")}</span>
   </Button>;
 }

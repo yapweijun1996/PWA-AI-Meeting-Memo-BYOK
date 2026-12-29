@@ -15,7 +15,9 @@ import {
   type Segment,
 } from "../domain/model";
 import { getMemoOutputLanguage, getSelection, type Selection } from "./credentials";
-import { gatewayUrl, pomeloBearer } from "../pomelo/session";
+import { gatewayUrl, POMELO_APP_ID, pomeloBearer } from "../pomelo/session";
+import { getVisitorRemaining, getVisitorToken, observeVisitorResponse, visitorGatewayMessage } from "../pomelo/visitor-session";
+import { visitorMessage } from "../pomelo/visitor-messages";
 import {
   buildMemoInput,
   MEMO_INPUT_MAX_CHARS,
@@ -36,7 +38,7 @@ export class ProviderError extends Error {
 }
 // Provider error bodies may contain sensitive user data; consume only a bounded
 // prefix and expose fixed, non-sensitive guidance, never the raw response.
-async function providerErrorHint(response: Response): Promise<string> {
+async function readProviderError(response: Response) {
   let body = "";
   try {
     const reader = response.body?.getReader();
@@ -49,7 +51,7 @@ async function providerErrorHint(response: Response): Promise<string> {
         bytes += part.value.byteLength;
         if (bytes > 16384) {
           void reader.cancel().catch(() => {});
-          return "";
+          return;
         }
         body += decoder.decode(part.value, { stream: true });
       }
@@ -65,50 +67,65 @@ async function providerErrorHint(response: Response): Promise<string> {
         }),
       })
       .safeParse(value);
-    if (!parsed.success) return "";
-    const error = parsed.data.error,
-      code = error.code?.toLowerCase(),
-      param = error.param?.toLowerCase();
-    const message = error.message?.toLowerCase() ?? "";
-    if (code === "insufficient_quota")
-      return "The provider reports that the account quota or credits are exhausted.";
-    if (code === "model_not_found" || param === "model")
-      return "The provider rejected the model or account access. Check the selected model ID and access.";
-    if (
-      /(audio|recording|file).{0,80}(too long|maximum duration|duration limit|exceeds.{0,30}(duration|length)|longer than)/.test(
-        message,
-      ) ||
-      /(maximum duration|duration limit).{0,80}(audio|recording|file)/.test(
-        message,
-      )
-    )
-      return "The provider reports that the recording exceeds a duration or length limit. Try a shorter recording.";
-    if (
-      /(file|audio|payload).{0,80}(too large|maximum size|size limit|exceeds.{0,30}size)/.test(
-        message,
-      )
-    )
-      return "The provider reports that the audio file is too large. Try a smaller recording.";
-    if (param === "file")
-      return "The provider rejected the audio file. Check its format, encoding, size and duration.";
+    if (parsed.success) return parsed.data.error;
   } catch {
     // Missing, malformed, or interrupted error details retain a generic message.
   }
+}
+
+function providerErrorHint(error: Awaited<ReturnType<typeof readProviderError>>): string {
+  const code = error?.code?.toLowerCase(), param = error?.param?.toLowerCase();
+  const message = error?.message?.toLowerCase() ?? "";
+  if (code === "insufficient_quota")
+    return "The provider reports that the account quota or credits are exhausted.";
+  if (code === "model_not_found" || param === "model")
+    return "The provider rejected the model or account access. Check the selected model ID and access.";
+  if (
+    /(audio|recording|file).{0,80}(too long|maximum duration|duration limit|exceeds.{0,30}(duration|length)|longer than)/.test(
+      message,
+    ) ||
+    /(maximum duration|duration limit).{0,80}(audio|recording|file)/.test(
+      message,
+    )
+  )
+    return "The provider reports that the recording exceeds a duration or length limit. Try a shorter recording.";
+  if (
+    /(file|audio|payload).{0,80}(too large|maximum size|size limit|exceeds.{0,30}size)/.test(
+      message,
+    )
+  )
+    return "The provider reports that the audio file is too large. Try a smaller recording.";
+  if (param === "file")
+    return "The provider rejected the audio file. Check its format, encoding, size and duration.";
   return "";
 }
 async function post(
   url: string,
-  key: string,
+  key: string | null,
   body: BodyInit,
   headers: Record<string, string>,
   signal: AbortSignal,
-  onResponseText?: (body: string) => Promise<string>,
+  onResponseText?: (body: string, credential: string) => Promise<string>,
 ): Promise<unknown> {
+  // A null credential explicitly selects visitor billing for the confirmed run.
+  // A signed-in run keeps using the current OAuth token, as before.
+  let visitorToken: string | undefined;
+  if (key === null) {
+    try {
+      signal.throwIfAborted();
+      visitorToken = await getVisitorToken();
+      signal.throwIfAborted();
+    } catch (error) {
+      throw new ProviderError(signal.aborted ? "The request was cancelled before sending." : error instanceof Error ? error.message : visitorMessage("unavailable"), false);
+    }
+  }
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
-      headers: { ...headers, Authorization: key },
+      headers: visitorToken
+        ? { ...headers, Authorization: `Bearer ${visitorToken}`, "X-Pomelo-App": POMELO_APP_ID }
+        : { ...headers, Authorization: pomeloBearer(key ?? "") },
       body,
       signal,
       mode: "cors",
@@ -119,13 +136,20 @@ async function post(
     });
   } catch {
     throw new ProviderError(
-      "The connection ended without a confirmed result. This request may have been charged. Check your provider account before retrying.",
+      visitorToken ? visitorMessage("unknown") : "The connection ended without a confirmed result. This request may have been charged. Check your provider account before retrying.",
       true,
     );
   }
+  if (visitorToken) observeVisitorResponse(visitorToken, response);
   if (!response.ok) {
     const uncertain = response.status >= 500 || response.status === 408;
-    const hint = uncertain ? "" : await providerErrorHint(response);
+    const details = uncertain ? undefined : await readProviderError(response);
+    const visitorHint = visitorToken && (url === gatewayUrl("/audio/transcriptions") && details?.code === "invalid_request"
+      ? visitorMessage("audioUnsupported")
+      : visitorGatewayMessage(details?.code ?? undefined, response.status, getVisitorRemaining()));
+    if (visitorHint) throw new ProviderError(visitorHint, false);
+    if (visitorToken && uncertain) throw new ProviderError(visitorMessage("unknown"), true, false, true);
+    const hint = providerErrorHint(details);
     const fallback =
       response.status === 400
         ? "The provider rejected the request. Check the model and input; the exact reason was not available."
@@ -146,9 +170,11 @@ async function post(
   const unreadable = () => new ProviderError(
     "The response was incomplete or unreadable. Processing may have been charged.", true, true,
   );
-  if (!onResponseText) return response.json().catch(() => { throw unreadable(); });
+  if (!onResponseText && !visitorToken) return response.json().catch(() => { throw unreadable(); });
   const bodyText = await response.text().catch(() => { throw unreadable(); });
-  const received = await onResponseText(bodyText);
+  const received = onResponseText
+    ? await onResponseText(bodyText, visitorToken ?? key?.trim() ?? "")
+    : redactAgentSecret(bodyText, visitorToken ?? "");
   try { return JSON.parse(received); }
   catch { throw unreadable(); }
 }
@@ -287,13 +313,13 @@ export function normalizeSpeech(value: unknown): NormalizedSpeech {
 }
 export async function transcribe(
   audio: Blob,
-  key: string,
+  key: string | null,
   signal: AbortSignal,
   selection: Selection = getSelection("speech"),
   filename = "recording.wav",
   onAccounting?: (data: ReturnType<typeof accounting>) => void,
 ) {
-  if (!key.trim())
+  if (key !== null && !key.trim())
     throw new ProviderError(
       `Enter your ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"} key in Settings.`,
       false,
@@ -335,7 +361,7 @@ export async function transcribe(
     );
   }
   const url = gatewayUrl("/audio/transcriptions");
-  const value = await post(url, pomeloBearer(key), form, {}, signal);
+  const value = await post(url, key, form, {}, signal);
   onAccounting?.(accounting(value, selection.provider));
   return normalizeSpeech(value);
 }
@@ -571,7 +597,7 @@ const schema = (maxSourceIds: 5 | 100, template?: MemoTemplate) => ({
 });
 export async function generateMemo(
   m: Meeting,
-  key: string,
+  key: string | null,
   signal: AbortSignal,
   onUsage?: (
     usage: NonNullable<Job["usage"]>,
@@ -586,7 +612,7 @@ export async function generateMemo(
   onResponse?: (body: string) => Promise<void>,
   inputLimit: number = MEMO_INPUT_MAX_CHARS,
 ) {
-  if (!key.trim())
+  if (key !== null && !key.trim())
     throw new ProviderError(
       "Enter the selected provider key in Settings.",
       false,
@@ -607,7 +633,7 @@ export async function generateMemo(
     : "";
   const value = await post(
     gatewayUrl("/responses"),
-    pomeloBearer(key),
+    key,
     JSON.stringify({
       model: selection.model,
       ...(selection.provider === "openrouter"
@@ -628,15 +654,15 @@ export async function generateMemo(
     }),
     { "Content-Type": "application/json" },
     signal,
-    async raw => {
-      const sanitized = redactMemoResponse(raw, key.trim());
+    async (raw, credential) => {
+      const sanitized = redactMemoResponse(raw, credential);
       await onResponse?.(sanitized);
       return sanitized;
     },
   );
   const account = accounting(value, selection.provider);
   onUsage?.(account.usage, account.requestId, account.cost);
-  return parseStandardMemoResponse(value, m, memoInput, template, outputLanguage, key.trim());
+  return parseStandardMemoResponse(value, m, memoInput, template, outputLanguage, key?.trim());
 }
 
 export function parseStandardMemoResponse(

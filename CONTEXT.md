@@ -2,7 +2,7 @@
 
 Last checked: 2026-12-23 (source and repository checks).
 
-Meeting Memo is a browser-first PWA for recording or importing meetings, reviewing speakers and transcripts, and producing evidence-linked notes. The browser owns meetings and recovery data in IndexedDB. Local work can start signed out. Cloud AI uses Pomelo sign-in and AI credit. OpenAI and OpenRouter labels in the UI identify model families or adapter choices behind the gateway.
+Meeting Memo is a browser-first PWA for recording or importing meetings, reviewing speakers and transcripts, and producing evidence-linked notes. The browser owns meetings and recovery data in IndexedDB. Visitors have a device-scoped allowance for a short transcription and standard memo. Signed-in cloud AI uses Pomelo account credit. OpenAI and OpenRouter labels identify model families or adapter choices behind the gateway.
 
 Read [AGENTS.md](AGENTS.md) for shared rules and [README.md](README.md) and [product requirements](docs/PRODUCT.md) before implementation. Use [FEATURES.md](FEATURES.md) to find implementation status and [task.md](task.md#current-focus) to locate current work. Dated records describe the builds they name.
 

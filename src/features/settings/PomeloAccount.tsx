@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ExternalLink, LogIn, LogOut } from "lucide-react";
 import { Button } from "../../components/controls";
 import { Icon } from "../../components/Icon";
 import { NEW_HOME } from "../../pwa/legacy-host";
 import { POMELO_SIGNIN_OPEN } from "../../pomelo/config";
+import { canUseVisitorAi, getVisitorRemaining, subscribeVisitorCredit } from "../../pomelo/visitor-session";
+import { visitorMessage } from "../../pomelo/visitor-messages";
+import { useUiLanguage } from "../../ui-language";
 import {
   beginPomeloSignIn,
   getPomeloAccount,
@@ -29,9 +32,14 @@ export function usePomeloSession() {
 
 const points = (value: number) => value.toLocaleString("en-US");
 
+export const useVisitorCredit = () => useSyncExternalStore(subscribeVisitorCredit, getVisitorRemaining, getVisitorRemaining);
+
 /** Pomelo sign-in and AI credit. Replaces the former bring-your-own-key fields. */
 export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
   const { signedIn, account } = usePomeloSession();
+  const language = useUiLanguage();
+  const remaining = useVisitorCredit();
+  const visitor = canUseVisitorAi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(getPomeloSignInError());
   const [popupBlocked, setPopupBlocked] = useState(false);
@@ -41,9 +49,14 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
       <span className="provider-icon mint" aria-hidden="true">P</span>
       <div>
         <h3>{t("Pomelo AI credit", "Pomelo AI 积分")}</h3>
-        <p>{t("Transcription and notes are billed to your company's Pomelo AI credit. No API keys are needed.", "转录和笔记从您公司的 Pomelo AI 积分扣费，无需 API 密钥。")}</p>
+        <p>{visitor ? visitorMessage("shortRecording", language) : t("Transcription and notes are billed to your company's Pomelo AI credit. No API keys are needed.", "转录和笔记从您公司的 Pomelo AI 积分扣费，无需 API 密钥。")}</p>
       </div>
     </div>
+    {visitor && <dl className="confirmation-list pomelo-account-facts">
+      <dt>{t("Free AI points left", "剩余免费 AI 积分")}</dt>
+      <dd>{points(remaining)}</dd>
+    </dl>}
+    {visitor && remaining === 0 && <p className="notice" role="status">{visitorMessage("exhausted", language)}</p>}
     {signedIn ? <>
       <dl className="confirmation-list pomelo-account-facts">
         <dt>{t("Company", "公司")}</dt>
@@ -63,7 +76,9 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
         }}><Icon glyph={LogOut} size="control" /> {t("Sign out", "退出登录")}</Button>
       </div>
     </> : !POMELO_SIGNIN_OPEN ? <>
-      <p className="notice" role="status">{t("Pomelo sign-in is opening soon. Transcription and notes will work once you can sign in with your Pomelo STEM account.", "Pomelo 登录即将开通。开通后使用 Pomelo STEM 账户登录，即可转录和生成笔记。")}</p>
+      <p className="notice" role="status">{visitor
+        ? t("Pomelo sign-in is opening soon.", "Pomelo 登录即将开通。")
+        : t("Pomelo sign-in is opening soon. Transcription and notes will work once you can sign in with your Pomelo STEM account.", "Pomelo 登录即将开通。开通后使用 Pomelo STEM 账户登录，即可转录和生成笔记。")}</p>
     </> : <>
       <Button type="button" className="button primary" disabled={disabled || busy} pending={busy} onClick={async () => {
         setBusy(true);

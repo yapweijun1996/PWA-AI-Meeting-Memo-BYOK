@@ -5,6 +5,7 @@ import { getMeeting, saveMeeting } from "../storage/repository";
 import { checkMemoBackupBudget } from "../storage/backup";
 import { generateMemo, ProviderError } from "../providers/api";
 import { getKey, type Selection } from "../providers/credentials";
+import { canUseVisitorAi } from "../pomelo/visitor-session";
 import { memoWindowChars } from "../providers/memo-window";
 import { preflightProviderKey } from "../providers/key-check";
 import { classifyPaidOutcome, jobFieldsForOutcome, KEY_REJECTED_MESSAGE } from "../domain/billing-outcome";
@@ -41,8 +42,8 @@ export async function runMemoPipeline(
   if (hasPendingAgentReceipt()) throw new Error("Save or export the unsaved response before another provider request.");
   if (controller)
     throw new Error("Finish the current request before starting another.");
-  const key = getKey(selection.provider);
-  if (!key) throw new Error("Add the selected provider key in Settings first.");
+  const key = getKey(selection.provider) || (canUseVisitorAi() ? null : "");
+  if (key === "") throw new Error("Add the selected provider key in Settings first.");
   if (
     proposed.sourceRevision !== m.revision ||
     proposed.provider !== selection.provider ||
@@ -94,7 +95,7 @@ export async function runMemoPipeline(
       memoPipelines: value.memoPipelines!.map((v) => (v.id === p.id ? p : v)),
     });
     // Free pre-send key check so a rejected key never produces a possibly-charged receipt.
-    if ((await preflightProviderKey(selection.provider, key)).kind === "invalid")
+    if (key !== null && (await preflightProviderKey(selection.provider, key)).kind === "invalid")
       throw new Error(KEY_REJECTED_MESSAGE);
     // Steps run in order: extraction chunks, then merge groups (long plans only), then one synthesis.
     const extractCount = p.chunks.length;
@@ -212,6 +213,7 @@ export async function runMemoPipeline(
         if (error instanceof StandardReceiptSaveError) throw error;
         p.state = "blocked";
         const uncertain = !(error instanceof ProviderError) || error.uncertain;
+        const sent = key !== null || !(error instanceof ProviderError) || error.uncertain || error.submitted || error.charged;
         // Do not persist an in-memory result when its atomic save failed.
         const saved = await getMeeting(m.id);
         const persisted = saved?.memoPipelines?.find((v) => v.id === p.id);
@@ -223,12 +225,12 @@ export async function runMemoPipeline(
               j.id === job.id
                 ? {
                     ...j,
-                    ...jobFieldsForOutcome(classifyPaidOutcome({ sent: true, successful: false, keyRejected: false, definiteFailure: !uncertain }), cost !== null),
+                    ...jobFieldsForOutcome(classifyPaidOutcome({ sent, successful: false, keyRejected: false, definiteFailure: !uncertain }), cost !== null),
                     usage,
                     requestId,
                     reportedCostUsd: cost,
                     updatedAt: new Date().toISOString(),
-                    message:
+                    message: key === null && error instanceof ProviderError ? error.message :
                       "Memo plan stopped. Review this attempt and provider billing before a new generation.",
                   }
                 : j,

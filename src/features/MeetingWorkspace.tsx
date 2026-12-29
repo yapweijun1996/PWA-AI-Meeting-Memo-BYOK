@@ -102,7 +102,9 @@ import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
 import { SpeakerModelNotice } from "./SpeakerModelNotice";
 import { estimateSpeechPoints } from "../pomelo/pricing";
-import { PomeloSignInPrompt } from "./settings/PomeloAccount";
+import { PomeloSignInPrompt, useVisitorCredit } from "./settings/PomeloAccount";
+import { canUseVisitorAi, getVisitorRemaining } from "../pomelo/visitor-session";
+import { visitorMessage } from "../pomelo/visitor-messages";
 type ExpectedSpeakerInput = { value: string; badInput: boolean };
 
 function ExpectedSpeakerCount({ input, invalid, onChange }: {
@@ -215,7 +217,7 @@ export function MeetingWorkspace({
   if (m.version >= latestLocallySaved.current.version) latestLocallySaved.current = m;
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewedRetry, setReviewedRetry] = useState(false);
-  const [costAcknowledged, setCostAcknowledged] = useState(false);
+  const [acknowledgedBilling, setAcknowledgedBilling] = useState<"visitor" | "account">();
   const [editingNotes, setEditingNotes] = useState<Set<string>>(() => new Set());
   const [memoMode, setMemoMode] = useState<"simple" | "review">("simple");
   const [priorityOnly, setPriorityOnly] = useState(false);
@@ -238,11 +240,21 @@ export function MeetingWorkspace({
   const [template, setTemplate] = useState<MemoTemplate>("decision");
   const [confirmed, setConfirmed] = useState<MemoConfirmation>();
   const speechSelection = confirmed?.selection ?? getSelection("speech");
-  const speechIsKnownTextOnly = speechSelection.provider === "openai" && speechSelection.model === "gpt-transcribe";
+  const visitor = canUseVisitorAi();
+  const billingMode = visitor ? "visitor" : "account";
+  const costAcknowledged = acknowledgedBilling === billingMode;
+  const setCostAcknowledged = (checked: boolean) => setAcknowledgedBilling(checked ? billingMode : undefined);
+  useEffect(() => {
+    setAcknowledgedBilling(undefined);
+    setReviewedRetry(false);
+  }, [billingMode]);
+  const speechIsKnownTextOnly = visitor || (speechSelection.provider === "openai" && speechSelection.model === "gpt-transcribe");
   const analyzeVoicesAfterSpeech = acousticConsent && !speechIsKnownTextOnly;
   const invalidTranscriptionVoiceCount = analyzeVoicesAfterSpeech && invalidLocalVoiceCount;
   const uiLanguage = useUiLanguage();
   useSyncExternalStore(subscribeSettingsChanges, getCredentialSnapshot, getCredentialSnapshot);
+  const visitorRemaining = useVisitorCredit();
+  const visitorExhausted = visitor && visitorRemaining === 0;
   const t = (en: string, zh: string) => translateUi(uiLanguage, en, zh);
   const overlap = recordingOverlap(m.audio);
   function navigateTab(next: string) {
@@ -610,7 +622,7 @@ export function MeetingWorkspace({
     const confirmation: MemoConfirmation = { selection, template: chosenTemplate, outputLanguage };
     const previous = savedStandard ?? resumablePipeline(m, selection, true, chosenTemplate);
     const keepStandard = previous || needsMemoBillingReview(m, { selection });
-    if (supportsAgentMemo(selection) && (mode === "pi" || (mode === "default" && !keepStandard))) {
+    if (!visitor && supportsAgentMemo(selection) && (mode === "pi" || (mode === "default" && !keepStandard))) {
       try {
         const agentPlan = resumableAgentMemo(m, selection, chosenTemplate) ?? planAgentMemo(m, selection, outputLanguage, chosenTemplate);
         return { ...confirmation, agentPlan, outputLanguage: agentPlan.outputLanguage };
@@ -681,7 +693,9 @@ export function MeetingWorkspace({
     if (confirmStage === "memo") {
       if (isProcessingMeeting(m.id) || pendingAgentReceipt(m.id)) return;
       if (!localOnly && confirmed?.agentPlan && remainingAgentRequests(confirmed.agentPlan) === 0) return;
-      if (!confirmed || confirmed.agentPlanError || (!localOnly && (!costAcknowledged || !getKey(confirmed.selection.provider))) || (confirmed.planError && !confirmed.agentPlan)) return;
+      if (!confirmed || confirmed.agentPlanError || (confirmed.planError && !confirmed.agentPlan)) return;
+      const canGenerate = getKey(confirmed.selection.provider) || (visitor && !visitorExhausted && !confirmed.agentPlan);
+      if (!localOnly && (!costAcknowledged || !canGenerate)) return;
       if (!localOnly && needsMemoBillingReview(m, confirmed) && !reviewedRetry) return;
     }
     if (confirmStage === "memo" && !navigateTab("memo")) return;
@@ -712,6 +726,7 @@ export function MeetingWorkspace({
       const completed = stage === "speech" && m.audio?.chunked
         ? await runChunkedSpeech(m, {
             selection: confirmed!.selection,
+            visitor,
             requestController: acousticRequestController,
             acoustic: acousticProvider ? {
               provider: acousticProvider,
@@ -745,17 +760,18 @@ export function MeetingWorkspace({
           voiceNote = ` ${t("The local voice check did not finish; the transcript is saved.", "本地声音检查未完成；转录已保存。")} ${voiceError instanceof Error ? voiceError.message : ""}`;
         }
       }
-      setNotice(
-        stage === "speech"
-          ? [
+      const completedNotice = stage === "speech"
+        ? [
               t("Transcription finished. You can generate notes without confirming speaker names.", "转录已完成。无需确认说话人姓名即可生成笔记。"),
               !analyzeVoicesAfterSpeech && completed.speakers.length > 0 && (m.audio?.chunked?.chunkCount ?? 0) > 1
                 ? t("Source speaker labels are numbered separately in each recording part.", "原始说话人标签在各录音分段中独立编号。")
                 : "",
               voiceNote.trim(),
-            ].filter(Boolean).join(" ")
-          : t("New memo version ready for review.", "新版本笔记已就绪，请审阅。"),
-      );
+          ].filter(Boolean).join(" ")
+        : t("New memo version ready for review.", "新版本笔记已就绪，请审阅。");
+      setNotice(visitor && !localOnly && getVisitorRemaining() === 0
+        ? `${completedNotice} ${visitorMessage("exhausted", uiLanguage)}`
+        : completedNotice);
       navigateTab(
         stage === "speech"
           ? completed.speakers.length
@@ -1972,7 +1988,8 @@ export function MeetingWorkspace({
               <p>
                 {t("Review the transcript, then generate a draft with your Pomelo AI credit. Decisions and actions link back to what was actually said.", "审阅转录后，使用 Pomelo AI 积分生成草稿。决定和行动会链接到实际发言。")}
               </p>
-              {!getKey(getSelection("memo").provider) && (
+              {visitorExhausted && <p>{visitorMessage("exhausted", uiLanguage)}</p>}
+              {(visitorExhausted || (!visitor && !getKey(getSelection("memo").provider))) && (
                 <a href="#/settings" className="text-button">
                   {t("Sign in with Pomelo", "使用 Pomelo 登录")}
                   <Icon glyph={ArrowLeft} size="compact" />
@@ -2217,6 +2234,7 @@ export function MeetingWorkspace({
             meeting={m}
             confirmation={confirmed}
             language={uiLanguage}
+            visitorCredit={visitor ? visitorRemaining : undefined}
             costAcknowledged={costAcknowledged}
             reviewedRetry={reviewedRetry}
             onCostAcknowledged={setCostAcknowledged}
@@ -2262,7 +2280,9 @@ export function MeetingWorkspace({
         >
           <div className="modal-body">
             <p className="transcribe-lede">
-              {t("Your recording is sent to Pomelo AI for transcription. The cost comes out of your company's AI credit. Nothing is sent until you confirm.", "录音会发送到 Pomelo AI 转录，费用从您公司的 AI 积分扣除。确认之前不会发送任何内容。")}
+              {visitor
+                ? `${t("Your recording is sent to Pomelo AI using free points. Nothing is sent until you confirm.", "录音会发送到 Pomelo AI，使用免费积分。确认之前不会发送任何内容。")} ${visitorMessage("shortRecording", uiLanguage)}`
+                : t("Your recording is sent to Pomelo AI for transcription. The cost comes out of your company's AI credit. Nothing is sent until you confirm.", "录音会发送到 Pomelo AI 转录，费用从您公司的 AI 积分扣除。确认之前不会发送任何内容。")}
             </p>
             <dl className="confirmation-list">
               <dt>{t("Sending", "发送内容")}</dt>
@@ -2273,7 +2293,7 @@ export function MeetingWorkspace({
               </dd>
               <dt>{t("Estimated cost", "预计扣费")}</dt>
               <dd>
-                {(() => {
+                {visitor ? t("Uses free AI points", "使用免费 AI 积分") : (() => {
                   const remaining = m.audio?.chunked
                     ? chunkManifest?.chunks.filter((part) => part.index >= (chunkProgress?.nextIndex ?? 0)) ?? []
                     : null;
@@ -2306,7 +2326,9 @@ export function MeetingWorkspace({
             )}
             {speechIsKnownTextOnly ? (
               <p className="notice">
-                {t("This model returns text only. Choose a transcription model that returns speaker labels and timestamps to use automatic voice matching.", "此模型仅返回文本。要使用自动关联声音，请选择能返回说话人标签和时间戳的转录模型。")}
+                {visitor
+                  ? t("Free transcription provides text. Sign in to use a model with speaker labels and timestamps.", "免费转录提供文本。登录后可使用提供说话人标签和时间戳的模型。")
+                  : t("This model returns text only. Choose a transcription model that returns speaker labels and timestamps to use automatic voice matching.", "此模型仅返回文本。要使用自动关联声音，请选择能返回说话人标签和时间戳的转录模型。")}
               </p>
             ) : m.audio && (m.audio.chunked || singleRecordingFormat(m.audio)) && (
               <div className="notice consent-notice" role="group" aria-label={t("Automatic speaker continuity", "自动说话人连续性")}>
@@ -2326,7 +2348,7 @@ export function MeetingWorkspace({
                 <SpeakerModelNotice t={t} context="transcription" />
               </div>
             )}
-            {speechSelection.provider === "openai" &&
+            {!visitor && speechSelection.provider === "openai" &&
               speechSelection.model === "gpt-4o-transcribe-diarize" &&
               duration > 1400 && (
                 <div className="notice sand">
@@ -2337,7 +2359,9 @@ export function MeetingWorkspace({
               )}
             <details className="transcribe-details">
               <summary>{t("Learn more", "了解更多")}</summary>
-              <p>{t("Sent through the Pomelo AI Gateway (gateway.pomelostem.com) to the transcription model", "经 Pomelo AI Gateway（gateway.pomelostem.com）发送给转录模型")}: <span>{speechSelection.model}</span></p>
+              <p>{visitor
+                ? t("Pomelo selects the model for free transcription.", "Pomelo 会为免费转录选择模型。")
+                : <>{t("Sent through the Pomelo AI Gateway (gateway.pomelostem.com) to the transcription model", "经 Pomelo AI Gateway（gateway.pomelostem.com）发送给转录模型")}: <span>{speechSelection.model}</span></>}</p>
               <p className="muted">
               {t("Keep this page open. Cancellation does not guarantee remote processing or billing stops. The app does not automatically retry. Review the provider's retention policy for your account.", "请保持此页面打开。取消不保证远端处理或计费停止。应用不会自动重试。请查看服务商对您账户的数据保留政策。")}
             </p>
@@ -2352,7 +2376,8 @@ export function MeetingWorkspace({
                 {t("A new transcription replaces the current view only if its source has not changed. Previous text and edits remain in revision history.", "只有来源未改变时，新转录才会替换当前视图。之前的文字和编辑会保留在修订历史中。")}
               </div>
             )}
-            {!getKey(speechSelection.provider) && <PomeloSignInPrompt t={t} />}
+            {visitorExhausted && <p className="notice sand" role="status">{visitorMessage("exhausted", uiLanguage)}</p>}
+            {(visitorExhausted || (!visitor && !getKey(speechSelection.provider))) && <PomeloSignInPrompt t={t} />}
             <div className="modal-actions">
               <Button
                 className="button secondary"
@@ -2362,7 +2387,7 @@ export function MeetingWorkspace({
               </Button>
               <Button
                 className="button primary"
-                disabled={locked || invalidTranscriptionVoiceCount || !getKey(speechSelection.provider) || (Boolean(m.audio?.chunked && chunkProgress?.blockedIndex !== null && chunkProgress?.blockedIndex !== undefined) && !reviewedRetry)}
+                disabled={locked || invalidTranscriptionVoiceCount || visitorExhausted || (!visitor && !getKey(speechSelection.provider)) || (Boolean(m.audio?.chunked && chunkProgress?.blockedIndex !== null && chunkProgress?.blockedIndex !== undefined) && !reviewedRetry)}
                 onClick={() => void process()}
               >
                 {m.audio?.chunked
