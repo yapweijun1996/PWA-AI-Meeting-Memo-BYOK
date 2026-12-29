@@ -1,3 +1,5 @@
+import { decodePcm16WavChunks } from "../audio/wav";
+import { mergeChunkSpeech, type ChunkSpeechInput } from "../domain/long-audio";
 import { blueprints, orderIncidentEvents, templateInstruction, type MemoTemplate } from "../domain/memo-templates";
 import { memoLanguageInstruction, type MemoOutputLanguage } from "../domain/memo-language";
 import { redactAgentSecret } from "../domain/memo-agent-contract";
@@ -241,7 +243,7 @@ export interface NormalizedSpeech {
   duration: number | null;
   requestId: string | null;
 }
-export function normalizeSpeech(value: unknown): NormalizedSpeech {
+export function normalizeSpeech(value: unknown, allowEmpty = false): NormalizedSpeech {
   const parsed = TimedSpeech.safeParse(value);
   if (!parsed.success)
     throw new ProviderError(
@@ -285,7 +287,7 @@ export function normalizeSpeech(value: unknown): NormalizedSpeech {
     segments = chunks.map((text) => segment(text));
   }
   if (
-    !segments.length ||
+    (!segments.length && !(allowEmpty && d.text?.trim() === "")) ||
     segments.length > 20000 ||
     segments.some(
       (s) =>
@@ -318,7 +320,7 @@ export async function transcribe(
   selection: Selection = getSelection("speech"),
   filename = "recording.wav",
   onAccounting?: (data: ReturnType<typeof accounting>) => void,
-) {
+): Promise<NormalizedSpeech> {
   if (key !== null && !key.trim())
     throw new ProviderError(
       `Enter your ${selection.provider === "openai" ? "OpenAI" : "OpenRouter"} key in Settings.`,
@@ -326,6 +328,7 @@ export async function transcribe(
     );
   if (!selection.model || selection.model.length > 100)
     throw new ProviderError("Choose a valid speech model in Settings.", false);
+  if (key === null) return transcribeVisitorAudio(audio, signal, selection, onAccounting);
   if (!audio.size || audio.size > 25 * 1000 * 1000)
     throw new ProviderError(
       "Selected speech provider accepts recordings up to 25 MB. Keep the original or import a transcript.",
@@ -339,6 +342,12 @@ export async function transcribe(
       "OpenAI file transcription supports MP3, MP4, MPEG, MPGA, M4A, WAV and WebM. Choose a supported file or import a transcript.",
       false,
     );
+  const value = await requestSpeech(audio, key, signal, selection, filename);
+  onAccounting?.(accounting(value, selection.provider));
+  return normalizeSpeech(value);
+}
+
+async function requestSpeech(audio: Blob, key: string | null, signal: AbortSignal, selection: Selection, filename: string) {
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model", selection.model);
@@ -360,11 +369,49 @@ export async function transcribe(
       JSON.stringify({ options: { elevenlabs: { diarize: true } } }),
     );
   }
-  const url = gatewayUrl("/audio/transcriptions");
-  const value = await post(url, key, form, {}, signal);
-  onAccounting?.(accounting(value, selection.provider));
-  return normalizeSpeech(value);
+  return post(gatewayUrl("/audio/transcriptions"), key, form, {}, signal);
 }
+
+async function transcribeVisitorAudio(
+  original: Blob,
+  signal: AbortSignal,
+  selection: Selection,
+  onAccounting?: (data: ReturnType<typeof accounting>) => void,
+): Promise<NormalizedSpeech> {
+  if (signal.aborted) throw new ProviderError("The request was cancelled before sending.", false);
+  const wavChunks = await decodePcm16WavChunks(original, 16_000, 4 * 1024 * 1024).catch(() => {
+    if (signal.aborted) throw new ProviderError("The request was cancelled before sending.", false);
+    throw new ProviderError(visitorMessage("audioDecodeFailed"), false);
+  });
+
+  const inputs: ChunkSpeechInput[] = [];
+  let reportedSeconds: number | null = null;
+  let duration = 0;
+  for (const chunk of wavChunks) {
+    // Stop on the first failure. Every subsequent request covers new audio.
+    const value = await requestSpeech(chunk.audio, null, signal, selection, "recording.wav").catch(error => {
+      if (inputs.length && error instanceof ProviderError)
+        throw new ProviderError(error.message, error.uncertain, true, error.submitted);
+      throw error;
+    });
+    const account = accounting(value, selection.provider);
+    if (account.usage.seconds !== null) reportedSeconds = (reportedSeconds ?? 0) + account.usage.seconds;
+    onAccounting?.({ ...account, usage: { ...account.usage, seconds: reportedSeconds } });
+    const speech = normalizeSpeech(value, true);
+    const { startSeconds, durationSeconds } = chunk;
+    inputs.push({
+      chunk: { index: inputs.length, ownStartSeconds: startSeconds, ownDurationSeconds: durationSeconds, leadInSeconds: 0 },
+      speech,
+    });
+    duration = startSeconds + durationSeconds;
+  }
+
+  const speech = inputs.length === 1 ? inputs[0].speech : mergeChunkSpeech(inputs).speech;
+  if (!speech.segments.length)
+    throw new ProviderError("No valid transcript was returned. No transcript was overwritten.", false, true);
+  return { ...speech, duration };
+}
+
 const generatedItem = (maxSourceIds: 5 | 100) =>
   z
     .object({

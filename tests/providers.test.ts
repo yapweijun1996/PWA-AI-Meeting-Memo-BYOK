@@ -152,7 +152,7 @@ it("rejects unsupported long memo inputs before making a request", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("sends an OpenRouter Scribe request with diarization and a provider-specific key", async () => {
+it("sends signed-in OpenRouter Scribe the original audio with diarization and its provider key", async () => {
   const fetch = vi.fn().mockResolvedValue(
     new Response(
       JSON.stringify({
@@ -164,16 +164,20 @@ it("sends an OpenRouter Scribe request with diarization and a provider-specific 
   );
   vi.stubGlobal("fetch", fetch);
   const result = await transcribe(
-    new Blob(["audio"]),
+    new Blob(["original MP3 bytes"], { type: "audio/mpeg" }),
     "router-key",
     new AbortController().signal,
     { provider: "openrouter", model: "elevenlabs/scribe-v2" },
-    "sample.wav",
+    "sample.mp3",
   );
   expect(fetch).toHaveBeenCalledTimes(1);
   const [url, options] = fetch.mock.calls[0];
   expect(url).toBe("https://gateway.pomelostem.com/v1/audio/transcriptions");
   expect(options.headers.Authorization).toBe("Bearer router-key");
+  const file = options.body.get("file") as File;
+  expect(file.name).toBe("sample.mp3");
+  expect(file.type).toBe("audio/mpeg");
+  expect(await file.text()).toBe("original MP3 bytes");
   expect(JSON.parse(options.body.get("provider"))).toEqual({
     options: { elevenlabs: { diarize: true } },
   });

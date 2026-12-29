@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { changeTopbarLanguage } from "./helpers/language";
 import { readPiMeeting } from "./helpers/memo-pi";
 import { GATEWAY, SIGNED_OUT } from "./helpers/pomelo";
@@ -18,10 +20,26 @@ const memoText = "Finance will review inventory.";
 const devicePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const sample = { name: "sample.wav", mimeType: "audio/wav", buffer: wavFile(1) };
 
-async function mockGateway(page: Page, { refuseSpeech = false } = {}) {
+// A stereo tone and an audio-only fragmented AAC/MP4 recording.
+const mp3 = readFileSync(new URL("../fixtures/visitor-tone.synthetic.mp3", import.meta.url));
+const aac = readFileSync(new URL("../fixtures/fragmented-aac.synthetic.m4a", import.meta.url));
+const audioLimit = 4 * 1024 * 1024;
+
+async function mockGateway(page: Page, { refuseSpeech = false, failSpeechAt = 0, speechTexts = [sourceText] } = {}) {
   let remaining = 100;
   let device: string | undefined;
   const requests: string[] = [];
+  const speechFiles: { size: number; sampleRate: number; channels: number; hasSignal: boolean }[] = [];
+  // Playwright's network interception omits file-backed multipart data on some engines.
+  // Materialize the browser's own multipart bytes so the mock can validate the attachment.
+  await page.addInitScript((speechUrl) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (input !== speechUrl || !(init?.body instanceof FormData)) return send(input, init);
+      const request = new Request(input, init);
+      return send(input, { ...init, headers: request.headers, body: await request.arrayBuffer() });
+    };
+  }, `${GATEWAY}/audio/transcriptions`);
   await page.context().route("https://**/*", route => route.abort());
   await page.context().route(`${GATEWAY}/**`, async route => {
     const request = route.request();
@@ -52,14 +70,39 @@ async function mockGateway(page: Page, { refuseSpeech = false } = {}) {
     expect(method).toBe("POST");
     expect(request.headers()["x-pomelo-app"]).toBe("meeting-memo");
     if (path === "/audio/transcriptions") {
-      const audio = request.postData();
-      expect(audio).toMatch(/name="file"; filename="[^"\n]+\.(wav|webm)"/);
-      expect(audio).toContain("elevenlabs/scribe-v2");
-      expect(audio).toContain('name="timestamp_granularities[]"');
+      const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+        headers: { "Content-Type": request.headers()["content-type"] },
+      }).formData();
+      expect(form.get("model")).toBe("elevenlabs/scribe-v2");
+      expect(form.get("timestamp_granularities[]")).toBe("word");
+      const file = form.get("file");
+      if (!(file instanceof File)) throw new Error("Missing audio attachment");
+      if (file.size > audioLimit)
+        return respond({ error: { code: "file_too_large" } }, 413);
+      const bytes = Buffer.from(await file.arrayBuffer());
+      if (bytes.length <= 44 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 16) !== "WAVEfmt ")
+        return respond({ error: { code: "invalid_request" } }, 400);
+      expect(file.name).toMatch(/\.wav$/);
+      expect(file.type).toBe("audio/wav");
+      const channels = bytes.readUInt16LE(22);
+      const sampleRate = bytes.readUInt32LE(24);
+      expect(bytes.readUInt32LE(4)).toBe(bytes.length - 8);
+      expect(bytes.readUInt32LE(16)).toBe(16);
+      expect(bytes.readUInt16LE(20)).toBe(1);
+      expect(bytes.readUInt32LE(28)).toBe(sampleRate * channels * 2);
+      expect(bytes.readUInt16LE(32)).toBe(channels * 2);
+      expect(bytes.readUInt16LE(34)).toBe(16);
+      expect(bytes.toString("ascii", 36, 40)).toBe("data");
+      expect(bytes.readUInt32LE(40)).toBe(bytes.length - 44);
+      expect((bytes.length - 44) % (channels * 2)).toBe(0);
+      speechFiles.push({ size: file.size, sampleRate, channels, hasSignal: bytes.subarray(44).some(byte => byte !== 0) });
+      if (speechFiles.length === failSpeechAt)
+        return respond({ error: { code: "upstream_unreachable" } }, 502);
       if (refuseSpeech || remaining === 0)
         return respond({ error: { code: "anon_credit_exhausted", type: "insufficient_quota", message: "Insufficient free credit." } }, 402);
       remaining -= 28;
-      return respond({ text: sourceText, usage: { type: "duration", seconds: 1 } });
+      const seconds = Math.ceil((file.size - 44) / (sampleRate * channels * 2));
+      return respond({ text: speechTexts[speechFiles.length - 1] ?? sourceText, usage: { type: "duration", seconds } });
     }
     expect(path).toBe("/responses");
     const body = request.postDataJSON();
@@ -75,19 +118,19 @@ async function mockGateway(page: Page, { refuseSpeech = false } = {}) {
       }] }),
     }] }] });
   });
-  return { requests, exhaust: () => { remaining = 0; } };
+  return { requests, speechFiles, exhaust: () => { remaining = 0; } };
 }
 
 function balance(page: Page, points: number) {
   return expect(page.locator(`.topbar [data-tooltip^="Free AI points left ${points}"]`)).toBeVisible();
 }
 
-async function upload(page: Page, title: string) {
+async function upload(page: Page, title: string, audio = sample) {
   await page.getByRole("button", { name: "New meeting", exact: true }).last().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("100 free AI points cover only a short recording");
   await dialog.getByLabel("Meeting title").fill(title);
-  await dialog.getByLabel("Audio recording", { exact: true }).setInputFiles(sample);
+  await dialog.getByLabel("Audio recording", { exact: true }).setInputFiles(audio);
   await dialog.getByRole("button", { name: "Create meeting", exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
@@ -98,7 +141,7 @@ async function openSpeech(page: Page) {
 }
 
 test("a visitor uploads a sample, gets a transcript and memo, and retains the balance on reload", async ({ page }) => {
-  const { requests } = await mockGateway(page);
+  const { requests, speechFiles } = await mockGateway(page);
   await page.goto("./");
   await balance(page, 100);
   await upload(page, "Visitor sample");
@@ -106,6 +149,7 @@ test("a visitor uploads a sample, gets a transcript and memo, and retains the ba
   expect(requests).toEqual([]);
   await speech.getByRole("button", { name: "Confirm and send", exact: true }).click();
   await expect(page.getByText(sourceText, { exact: true })).toBeVisible();
+  expect(speechFiles).toEqual([{ size: 32044, sampleRate: 16000, channels: 1, hasSignal: false }]);
   await balance(page, 72);
 
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
@@ -132,6 +176,66 @@ test("a visitor uploads a sample, gets a transcript and memo, and retains the ba
   await expect(summary).toBeVisible();
 });
 
+for (const audio of [
+  { name: "visitor.mp3", mimeType: "audio/mpeg", buffer: mp3 },
+  { name: "visitor.m4a", mimeType: "audio/mp4", buffer: aac },
+  { name: "visitor.mp4", mimeType: "video/mp4", buffer: aac },
+]) {
+  test(`a visitor uploads ${audio.name} and the gateway receives mono PCM WAV`, async ({ page }) => {
+    const { speechFiles } = await mockGateway(page);
+    await page.goto("./");
+    await upload(page, "Visitor audio conversion", audio);
+    await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+    await expect(page.getByText(sourceText, { exact: true })).toBeVisible();
+    expect(speechFiles).toEqual([{ size: expect.any(Number), sampleRate: 16000, channels: 1, hasSignal: true }]);
+    expect(await savedAudioHash(page)).toBe(createHash("sha256").update(audio.buffer).digest("hex"));
+  });
+}
+
+test("a visitor WAV is split at the file limit without losing samples or transcript order", async ({ page }) => {
+  const speechTexts = ["The first audio part.", "", "The final audio part."];
+  const { speechFiles } = await mockGateway(page, { speechTexts });
+  await page.goto("./");
+  const audio = { ...sample, buffer: wavFile(264) };
+  await upload(page, "Visitor multipart recording", audio);
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  await expect(page.getByText(speechTexts[2], { exact: true })).toBeVisible();
+  expect(speechFiles.map(file => file.size)).toEqual([audioLimit, audioLimit, 264 * 32000 - 2 * (audioLimit - 44) + 44]);
+  expect(speechFiles.every(file => file.sampleRate === 16000 && file.channels === 1)).toBe(true);
+  const saved = await readPiMeeting(page);
+  expect(saved.segments.map(segment => segment.text)).toEqual([speechTexts[0], speechTexts[2]]);
+  expect(saved.audio?.duration).toBe(264);
+  expect(saved.jobs.at(-1)?.usage?.seconds).toBe(266);
+  expect(await savedAudioHash(page)).toBe(createHash("sha256").update(audio.buffer).digest("hex"));
+});
+
+test("an uncertain WAV part stops the visitor upload without any automatic resubmission", async ({ page }) => {
+  const { requests } = await mockGateway(page, { failSpeechAt: 2 });
+  await page.goto("./");
+  await upload(page, "Visitor interrupted upload", { ...sample, buffer: wavFile(264) });
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "did not return a confirmed result" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Visitor interrupted upload", exact: true })).toBeVisible();
+  expect(requests.filter(request => request.startsWith("POST"))).toEqual([
+    "POST /anon/session", "POST /audio/transcriptions", "POST /audio/transcriptions",
+  ]);
+  const saved = await readPiMeeting(page);
+  expect(saved.segments).toEqual([]);
+  expect(saved.jobs.at(-1)).toMatchObject({ state: "outcome_unknown", usage: { seconds: 132 } });
+});
+
+test("an undecodable visitor file is explained and kept locally without contacting the gateway", async ({ page }) => {
+  const { requests } = await mockGateway(page);
+  await page.goto("./");
+  const audio = { name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not audio") };
+  await upload(page, "Visitor unreadable recording", audio);
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "This browser can't read this audio file" })).toBeVisible();
+  expect(requests).toEqual([]);
+  expect(await savedAudioHash(page)).toBe(createHash("sha256").update(audio.buffer).digest("hex"));
+});
+
 test("refused and exhausted free credit preserves the original audio and asks visitors to sign in", async ({ page }) => {
   const gateway = await mockGateway(page, { refuseSpeech: true });
   await page.goto("./");
@@ -146,22 +250,7 @@ test("refused and exhausted free credit preserves the original audio and asks vi
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Retained visitor recording", exact: true })).toBeVisible();
-  const size = await page.evaluate(async () => {
-    const meetingId = location.hash.split("/")[2];
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("meeting-memo-byok-v1");
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    try {
-      return await new Promise<number>((resolve, reject) => {
-        const read = db.transaction("audio").objectStore("audio").get(meetingId);
-        read.onsuccess = () => resolve(read.result instanceof Blob ? read.result.size : read.result?.bytes?.byteLength);
-        read.onerror = () => reject(read.error);
-      });
-    } finally { db.close(); }
-  });
-  expect(size).toBe(sample.buffer.byteLength);
+  expect(await savedAudioHash(page)).toBe(createHash("sha256").update(sample.buffer).digest("hex"));
   const speech = await openSpeech(page);
   await expect(speech).toContainText("Your free AI points are used up");
   await expect(speech.getByRole("button", { name: "Confirm and send", exact: true })).toBeDisabled();
@@ -169,6 +258,31 @@ test("refused and exhausted free credit preserves the original audio and asks vi
     "POST /anon/session", "POST /audio/transcriptions", "POST /audio/transcriptions",
   ]);
 });
+
+function savedAudioHash(page: Page) {
+  return page.evaluate(async () => {
+    const meetingId = location.hash.split("/")[2];
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("meeting-memo-byok-v1");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const read = db.transaction("audio").objectStore("audio").get(meetingId);
+        read.onsuccess = () => {
+          const audio = read.result;
+          if (audio instanceof Blob) void audio.arrayBuffer().then(resolve, reject);
+          else if (audio?.bytes instanceof ArrayBuffer) resolve(audio.bytes);
+          else reject(new Error("Saved audio is missing"));
+        };
+        read.onerror = () => reject(read.error);
+      });
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    } finally { db.close(); }
+  });
+}
 
 test("the upload warning follows the chosen interface language", async ({ page }) => {
   await mockGateway(page);

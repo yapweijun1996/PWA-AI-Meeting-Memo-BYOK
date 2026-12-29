@@ -19,10 +19,15 @@ const copy = {
     "请求超出免费 AI 的大小限制。请试用较短的录音，或登录 Pomelo。录音已保存在此设备上。",
     "Permintaan ini terlalu besar untuk AI percuma. Cuba rakaman yang lebih pendek atau log masuk dengan Pomelo. Rakaman anda disimpan pada peranti ini.",
   ],
+  audioDecodeFailed: [
+    "This browser can't read this audio file. Try a different audio file or browser. Your original is saved on this device.",
+    "此浏览器无法读取这个音频文件。请换一个音频文件或浏览器再试。原文件已保存在此设备上。",
+    "Pelayar ini tidak dapat membaca fail audio ini. Cuba fail audio atau pelayar lain. Fail asal disimpan pada peranti ini.",
+  ],
   audioUnsupported: [
-    "Free transcription needs a short WebM (Opus) or PCM WAV recording. Sign in with Pomelo for other audio formats. Your recording is saved on this device.",
-    "免费转录需要短 WebM（Opus）或 PCM WAV 录音。其他音频格式请登录 Pomelo 后处理，录音已保存在此设备上。",
-    "Transkripsi percuma memerlukan rakaman pendek WebM (Opus) atau PCM WAV. Log masuk dengan Pomelo untuk format audio lain. Rakaman anda disimpan pada peranti ini.",
+    "Free transcription couldn't accept this recording. Your original is saved on this device.",
+    "免费转录无法接收这段录音。原文件已保存在此设备上。",
+    "Transkripsi percuma tidak dapat menerima rakaman ini. Fail asal disimpan pada peranti ini.",
   ],
   unknown: [
     "Free AI did not return a confirmed result. Points may have been used. Your work is saved on this device.",
