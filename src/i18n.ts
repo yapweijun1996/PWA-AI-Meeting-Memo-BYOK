@@ -19,6 +19,7 @@ const malay: Record<string, string> = {
   "free pts": "mata percuma",
   "Sign in / Sign up": "Log masuk / Daftar",
   "Sign in": "Log masuk",
+  "Sign in with Pomelo": "Log masuk dengan Pomelo",
   " / Sign up": " / Daftar",
   "Sign up now and get 500 AI credit points": "Daftar sekarang untuk mendapat 500 mata kredit AI",
   "Sign in with Pomelo to invite other devices.": "Log masuk dengan Pomelo untuk menjemput peranti lain.",

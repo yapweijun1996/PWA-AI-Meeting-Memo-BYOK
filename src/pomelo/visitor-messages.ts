@@ -5,14 +5,14 @@ const copy = {
     "100 mata AI percuma anda hanya mencukupi untuk rakaman pendek dan notanya. Rakaman anda kekal pada peranti ini.",
   ],
   exhausted: [
-    "Your free AI points are used up. Sign in with Pomelo to continue. Your recording is saved on this device.",
-    "免费 AI 积分已用完。请登录 Pomelo 继续，录音已保存在此设备上。",
-    "Mata AI percuma anda telah habis. Log masuk dengan Pomelo untuk meneruskan. Rakaman anda disimpan pada peranti ini.",
+    "Your free trial AI points are used up. Email sign-up isn't open yet. If you already have a Pomelo account, you can sign in to continue. Your work is saved on this device.",
+    "免费试用 AI 积分已用完。邮箱注册尚未开放。已有 Pomelo 账号的用户可以登录后继续。您的内容已保存在此设备上。",
+    "Mata AI percubaan percuma anda telah habis. Pendaftaran melalui e-mel belum dibuka. Jika anda sudah mempunyai akaun Pomelo, anda boleh log masuk untuk meneruskan. Kerja anda disimpan pada peranti ini.",
   ],
   insufficient: [
-    "There aren't enough free AI points for this request. Sign in with Pomelo to continue. Your recording is saved on this device.",
-    "剩余免费 AI 积分不足以处理此请求。请登录 Pomelo 继续，录音已保存在此设备上。",
-    "Mata AI percuma anda tidak mencukupi untuk permintaan ini. Log masuk dengan Pomelo untuk meneruskan. Rakaman anda disimpan pada peranti ini.",
+    "There aren't enough free trial AI points for this request. Email sign-up isn't open yet. If you already have a Pomelo account, you can sign in to continue. Your work is saved on this device.",
+    "剩余免费试用 AI 积分不足以处理此请求。邮箱注册尚未开放。已有 Pomelo 账号的用户可以登录后继续。您的内容已保存在此设备上。",
+    "Mata AI percubaan percuma anda tidak mencukupi untuk permintaan ini. Pendaftaran melalui e-mel belum dibuka. Jika anda sudah mempunyai akaun Pomelo, anda boleh log masuk untuk meneruskan. Kerja anda disimpan pada peranti ini.",
   ],
   tooLarge: [
     "This request is too large for free AI. Try a shorter recording or sign in with Pomelo. Your recording is saved on this device.",

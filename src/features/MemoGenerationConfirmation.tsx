@@ -192,7 +192,7 @@ export function MemoGenerationConfirmation({
       {localRecovery && <p className="memo-confirm-hint">{t("A final response is saved. Recovering validates it locally; no additional provider request is allowed.", "最终回应已保存。恢复时仅在本地校验，不会再发送服务商请求。")}</p>}
       {planBlocked && <p className="memo-confirm-blocker" role="alert">{translateMessage(planError!, language)}</p>}
       {visitorMemo && visitorExhausted && <p className="memo-confirm-blocker" role="status">{visitorMessage("exhausted", language)}</p>}
-      {(missingKey || visitorExhausted) && !localRecovery && <div className="memo-confirm-blocker"><PomeloSignInPrompt t={t} onNavigate={onClose} /></div>}
+      {(missingKey || visitorExhausted) && !localRecovery && <div className="memo-confirm-blocker"><PomeloSignInPrompt t={t} onNavigate={onClose} visitor={visitor} /></div>}
       {!localRecovery && <label className="checkbox-label confirmation-consent memo-confirm-checkbox"><input type="checkbox" checked={costAcknowledged} onChange={event => onCostAcknowledged(event.target.checked)} /><span>{visitorMemo ? t("The transcript and meeting details will be sent to Pomelo AI using free points.", "转录和会议详情会发送给 Pomelo AI，并使用免费积分。") : t("I understand the selected data will be sent and may incur API charges.", "我了解所选数据将被发送，并可能产生 API 费用。")}</span></label>}
       <div className="modal-actions">
         <Button type="button" className="button secondary" onClick={onClose}>{t("Cancel", "取消")}</Button>

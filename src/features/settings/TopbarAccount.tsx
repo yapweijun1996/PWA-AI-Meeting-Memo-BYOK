@@ -72,14 +72,14 @@ export function TopbarAccount({ t }: { t: T }) {
     <strong>{compactPoints(remaining)}</strong>
   </span> : null;
   const signUp = t("Sign up now and get 500 AI credit points", "立即注册领取 500 积分");
-  const cta = visitor ? `${visitorLabel}. ${signUp}` : signUp;
+  const cta = visitor ? visitorLabel : signUp;
   return <Button
     type="button"
     className="button primary compact topbar-signin"
     pending={busy}
     disabled={busy}
     data-tooltip={cta}
-    aria-label={`${t("Sign in / Sign up", "登录 / 注册")}. ${cta}`}
+    aria-label={`${visitor ? t("Sign in", "登录") : t("Sign in / Sign up", "登录 / 注册")}. ${cta}`}
     onClick={async () => {
       setBusy(true);
       try {
@@ -95,7 +95,7 @@ export function TopbarAccount({ t }: { t: T }) {
     }}
   >
     <Icon glyph={LogIn} size="control" />
-    <span className="topbar-signin-text">{t("Sign in", "登录")}<span className="topbar-signin-up">{t(" / Sign up", " / 注册")}</span></span>
+    <span className="topbar-signin-text">{t("Sign in", "登录")}{!visitor && <span className="topbar-signin-up">{t(" / Sign up", " / 注册")}</span>}</span>
     <span className="topbar-signin-gift">{visitor ? `${compactPoints(remaining)} ${t("free pts", "免费积分")}` : t("+500 pts", "送 500 积分")}</span>
   </Button>;
 }

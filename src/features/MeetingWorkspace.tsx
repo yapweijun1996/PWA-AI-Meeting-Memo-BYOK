@@ -2377,7 +2377,7 @@ export function MeetingWorkspace({
               </div>
             )}
             {visitorExhausted && <p className="notice sand" role="status">{visitorMessage("exhausted", uiLanguage)}</p>}
-            {(visitorExhausted || (!visitor && !getKey(speechSelection.provider))) && <PomeloSignInPrompt t={t} />}
+            {(visitorExhausted || (!visitor && !getKey(speechSelection.provider))) && <PomeloSignInPrompt t={t} visitor={visitor} />}
             <div className="modal-actions">
               <Button
                 className="button secondary"

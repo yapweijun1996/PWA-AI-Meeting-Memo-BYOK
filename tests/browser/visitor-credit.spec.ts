@@ -241,18 +241,21 @@ test("refused and exhausted free credit preserves the original audio and asks vi
   await page.goto("./");
   await upload(page, "Retained visitor recording");
   await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "aren't enough free AI points" })).toContainText("Sign in with Pomelo");
+  const insufficient = page.getByRole("alert").filter({ hasText: "aren't enough free trial AI points for this request" });
+  await expect(insufficient).toContainText("Email sign-up isn't open yet. If you already have a Pomelo account, you can sign in to continue.");
   await balance(page, 100);
   gateway.exhaust();
   await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "free AI points are used up" })).toContainText("Sign in with Pomelo");
+  const exhausted = page.getByRole("alert").filter({ hasText: "free trial AI points are used up" });
+  await expect(exhausted).toContainText("Email sign-up isn't open yet. If you already have a Pomelo account, you can sign in to continue.");
   await balance(page, 0);
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Retained visitor recording", exact: true })).toBeVisible();
   expect(await savedAudioHash(page)).toBe(createHash("sha256").update(sample.buffer).digest("hex"));
   const speech = await openSpeech(page);
-  await expect(speech).toContainText("Your free AI points are used up");
+  await expect(speech).toContainText("Your free trial AI points are used up");
+  await expect(speech.getByRole("button", { name: "Sign in with Pomelo", exact: true })).toBeVisible();
   await expect(speech.getByRole("button", { name: "Confirm and send", exact: true })).toBeDisabled();
   expect(gateway.requests.filter(request => request.startsWith("POST"))).toEqual([
     "POST /anon/session", "POST /audio/transcriptions", "POST /audio/transcriptions",

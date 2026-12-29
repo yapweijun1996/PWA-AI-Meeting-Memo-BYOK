@@ -35,12 +35,12 @@ for (const width of [1440, 390]) {
       await noOverflow(page);
     });
 
-    test("signed out shows a sign-in / sign-up entry with the 500-point offer", async ({ page }) => {
+    test("signed out shows a sign-in entry with the visitor balance", async ({ page }) => {
       await seed(page, null);
       await page.goto("./");
       const button = page.locator(".topbar .topbar-signin");
       await expect(button).toBeVisible();
-      await expect(button).toHaveAccessibleName(/Sign in \/ Sign up.*500/);
+      await expect(button).toHaveAccessibleName("Sign in. Free AI points left 100");
       await expect(page.locator(".topbar-credit")).toHaveCount(0);
       await noOverflow(page);
     });
