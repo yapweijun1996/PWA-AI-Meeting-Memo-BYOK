@@ -105,6 +105,7 @@ import { estimateSpeechPoints } from "../pomelo/pricing";
 import { PomeloSignInPrompt, useVisitorCredit } from "./settings/PomeloAccount";
 import { canUseVisitorAi, getVisitorRemaining } from "../pomelo/visitor-session";
 import { visitorMessage } from "../pomelo/visitor-messages";
+import { VisitorCreditMessage } from "../pomelo/VisitorCreditMessage";
 type ExpectedSpeakerInput = { value: string; badInput: boolean };
 
 function ExpectedSpeakerCount({ input, invalid, onChange }: {
@@ -1221,7 +1222,7 @@ export function MeetingWorkspace({
       {importProgress && <div className="notice" role="status">{t("Importing long recording", "正在导入长录音")} · {importProgress}</div>}
       {notice && !processing && (
         <div className="notice" role="status">
-          {translateMessage(notice, uiLanguage)}
+          <VisitorCreditMessage message={translateMessage(notice, uiLanguage)} language={uiLanguage} />
         </div>
       )}
       {m.jobs.some((j) => j.state === "in_flight") && !processing && (
@@ -1988,7 +1989,7 @@ export function MeetingWorkspace({
               <p>
                 {t("Review the transcript, then generate a draft with your Pomelo AI credit. Decisions and actions link back to what was actually said.", "审阅转录后，使用 Pomelo AI 积分生成草稿。决定和行动会链接到实际发言。")}
               </p>
-              {visitorExhausted && <p>{visitorMessage("exhausted", uiLanguage)}</p>}
+              {visitorExhausted && <p><VisitorCreditMessage message={visitorMessage("exhausted", uiLanguage)} language={uiLanguage} /></p>}
               {(visitorExhausted || (!visitor && !getKey(getSelection("memo").provider))) && (
                 <a href="#/settings" className="text-button">
                   {t("Sign in with Pomelo", "使用 Pomelo 登录")}
@@ -2006,7 +2007,7 @@ export function MeetingWorkspace({
         <strong role="status">{t("Selective review","选择性复核")} · {plan.jobIds.length} {t("requests recorded","次请求已记录")}</strong>
         <span>{(() => { const ledger = agentCoverage(m, plan); return t(`Coverage ${coveragePercent(ledger)}%: ${ledger.covered}/${ledger.total} passages read in local lookups, ${ledger.counts.unread} unread. This is not a quality score.`, `覆盖率 ${coveragePercent(ledger)}%：本地读取 ${ledger.covered}/${ledger.total} 段，${ledger.counts.unread} 段未读。这不是质量评分。`); })()}</span>
         <span>{t("State","状态")}: {uiLanguage === "zh-CN" ? ({ready:"待执行",running:"执行中",paused:"已暂停",blocked:"已停止，需核对",completed:"已完成"})[plan.state] : plan.state}</span>
-        {plan.failure && <p>{translateMessage(plan.failure.message,uiLanguage)}</p>}
+        {plan.failure && <p><VisitorCreditMessage message={translateMessage(plan.failure.message,uiLanguage)} language={uiLanguage} /></p>}
         {!processing && plan.state!=="completed" && plan.sourceRevision===m.revision && <Button className="button secondary" disabled={locked} onClick={()=>prepareSavedAgentConfirmation(plan.id)}>{t("Review generation plan","查看生成计划")}</Button>}
         {!!plan.jobIds.length && <Button className="button secondary" onClick={()=>download(new Blob([JSON.stringify({format:"meeting-memo-agent-records",version:1,plan,jobs:m.jobs.filter(job=>job.agentId===plan.id)})],{type:"application/json"}),`${safeFilename(m.title)}-review-records.json`)}>{t("Export recorded responses","导出已记录回应")}</Button>}
       </section>;
@@ -2052,7 +2053,7 @@ export function MeetingWorkspace({
                   {new Date(j.createdAt).toLocaleString()} · {t("billing", "计费状态")}: {" "}
                   {uiLanguage === "zh-CN" ? ({ not_submitted: "未提交", possibly_charged: "可能已收费", provider_reported: "服务商已报告", unknown: "未知" } as const)[j.billing] : j.billing.replaceAll("_", " ")}
                 </span>
-                <p>{translateMessage(j.message, uiLanguage)}</p>
+                <p><VisitorCreditMessage message={translateMessage(j.message, uiLanguage)} language={uiLanguage} /></p>
                 <p className="small muted">{j.provider && j.model ? `${j.provider} · ${j.model}` : t("Provider and model not recorded", "未记录服务商和模型")} · {t("Provider-reported charge", "服务商报告费用")}: {j.reportedCostUsd == null ? t("unknown", "未知") : `US$${j.reportedCostUsd.toFixed(6)}`}</p>
                 {j.usage && (
                   <p className="small muted">
@@ -2376,7 +2377,7 @@ export function MeetingWorkspace({
                 {t("A new transcription replaces the current view only if its source has not changed. Previous text and edits remain in revision history.", "只有来源未改变时，新转录才会替换当前视图。之前的文字和编辑会保留在修订历史中。")}
               </div>
             )}
-            {visitorExhausted && <p className="notice sand" role="status">{visitorMessage("exhausted", uiLanguage)}</p>}
+            {visitorExhausted && <p className="notice sand" role="status"><VisitorCreditMessage message={visitorMessage("exhausted", uiLanguage)} language={uiLanguage} /></p>}
             {(visitorExhausted || (!visitor && !getKey(speechSelection.provider))) && <PomeloSignInPrompt t={t} visitor={visitor} />}
             <div className="modal-actions">
               <Button

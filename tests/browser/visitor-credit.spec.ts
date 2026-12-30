@@ -296,6 +296,9 @@ test("an undecodable visitor file is explained and kept locally without contacti
 
 test("refused and exhausted free credit preserves the original audio and asks visitors to sign in", async ({ page }) => {
   const gateway = await mockGateway(page, { refuseSpeech: true });
+  await page.context().route("https://chat.pomelostem.com/chat-config", route => route.fulfill({
+    status: 404, headers: { "Access-Control-Allow-Origin": "*" },
+  }));
   await page.goto("./");
   await upload(page, "Retained visitor recording");
   await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
@@ -318,6 +321,46 @@ test("refused and exhausted free credit preserves the original audio and asks vi
   expect(gateway.requests.filter(request => request.startsWith("POST"))).toEqual([
     "POST /anon/session", "POST /audio/transcriptions", "POST /audio/transcriptions",
   ]);
+});
+
+test("open email registration is offered for insufficient and exhausted visitor credit", async ({ page }) => {
+  const gateway = await mockGateway(page, { refuseSpeech: true });
+  let configRequests = 0;
+  await page.context().route("https://chat.pomelostem.com/chat-config", route => {
+    const request = route.request();
+    expect(request.method()).toBe("GET");
+    expect(request.headers().authorization).toBeUndefined();
+    expect(request.headers().cookie).toBeUndefined();
+    configRequests++;
+    return route.fulfill({ status: 200, json: { signup: true }, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.goto("./");
+  await upload(page, "Visitor signup");
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  const insufficient = page.getByRole("alert").filter({ hasText: "aren't enough free trial AI points" });
+  const link = insufficient.getByRole("link", { name: "Register a Pomelo account by email" });
+  await expect(link).toHaveAttribute("href", "https://chat.pomelostem.com/chat-signup");
+  await expect(insufficient).toContainText("usable in all Pomelo apps");
+  await expect(insufficient).toContainText("Eligible new accounts get 500 AI credits after verification, subject to daily and monthly limits");
+  await expect(insufficient).toContainText("sign in here using the sign-in button");
+  gateway.exhaust();
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  const exhausted = page.getByRole("alert").filter({ hasText: "free trial AI points are used up" });
+  await expect(exhausted.getByRole("link", { name: "Register a Pomelo account by email" })).toBeVisible();
+  await changeTopbarLanguage(page, "zh-CN");
+  const chinese = page.getByRole("alert").filter({ hasText: "免费试用 AI 积分已用完" });
+  await expect(chinese.getByRole("link", { name: "通过邮箱注册 Pomelo 账号" })).toBeVisible();
+  await expect(chinese).toContainText("符合条件的新账号验证后可获得 500 AI 积分");
+  await changeTopbarLanguage(page, "ms");
+  const malay = page.getByRole("alert").filter({ hasText: "Mata AI percubaan percuma anda telah habis" });
+  await expect(malay.getByRole("link", { name: "Daftar akaun Pomelo melalui e-mel" })).toBeVisible();
+  await expect(malay).toContainText("500 kredit AI selepas pengesahan");
+  await changeTopbarLanguage(page, "en");
+  await page.reload();
+  const speech = await openSpeech(page);
+  await expect(speech.getByRole("link", { name: "Register a Pomelo account by email" })).toBeVisible();
+  await expect(speech.getByRole("button", { name: "Sign in with Pomelo", exact: true })).toBeVisible();
+  expect(configRequests).toBeGreaterThan(0);
 });
 
 function savedAudioHash(page: Page) {

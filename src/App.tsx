@@ -73,6 +73,7 @@ import { useSidebarCollapsed } from "./features/useSidebarCollapsed";
 import { useUiLanguage } from "./ui-language";
 import { HelpModal } from "./features/HelpModal";
 import { translateMessage } from "./ui-messages";
+import { VisitorCreditMessage } from "./pomelo/VisitorCreditMessage";
 export const navigate = (route: string) => {
   location.hash = route;
 };
@@ -555,7 +556,7 @@ export default function App() {
         <main id="main-content" tabIndex={-1}>
           {error && (
             <div className="notice danger app-error" role="alert">
-              <span>{translateMessage(error, uiLanguage)}</span>
+              <span><VisitorCreditMessage message={translateMessage(error, uiLanguage)} language={uiLanguage} /></span>
               <Button
                 className="icon-button"
                 onClick={() => setError("")}

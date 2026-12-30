@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, FileAudio, MessageSquareText } from "lucide-react";
 import { useUiLanguage } from "../ui-language";
 import { translateMessage } from "../ui-messages";
+import { VisitorCreditMessage } from "../pomelo/VisitorCreditMessage";
 export function Modal({
   title,
   onClose,
@@ -68,7 +69,7 @@ export function Modal({
       </header>
       {error && (
         <div className="notice danger modal-error" role="alert">
-          {translateMessage(error, language)}
+          <VisitorCreditMessage message={translateMessage(error, language)} language={language} />
         </div>
       )}
       {children}

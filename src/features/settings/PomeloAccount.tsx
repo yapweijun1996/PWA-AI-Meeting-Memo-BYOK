@@ -6,6 +6,7 @@ import { NEW_HOME } from "../../pwa/legacy-host";
 import { POMELO_SIGNIN_OPEN } from "../../pomelo/config";
 import { canUseVisitorAi, getVisitorRemaining, subscribeVisitorCredit } from "../../pomelo/visitor-session";
 import { visitorMessage } from "../../pomelo/visitor-messages";
+import { VisitorCreditMessage } from "../../pomelo/VisitorCreditMessage";
 import { useUiLanguage } from "../../ui-language";
 import {
   beginPomeloSignIn,
@@ -56,7 +57,7 @@ export function PomeloAccount({ t, disabled }: { t: T; disabled?: boolean }) {
       <dt>{t("Free AI points left", "剩余免费 AI 积分")}</dt>
       <dd>{points(remaining)}</dd>
     </dl>}
-    {visitor && remaining === 0 && <p className="notice" role="status">{visitorMessage("exhausted", language)}</p>}
+    {visitor && remaining === 0 && <p className="notice" role="status"><VisitorCreditMessage message={visitorMessage("exhausted", language)} language={language} /></p>}
     {signedIn ? <>
       <dl className="confirmation-list pomelo-account-facts">
         <dt>{t("Company", "公司")}</dt>
