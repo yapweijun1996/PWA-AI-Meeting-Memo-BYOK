@@ -4798,10 +4798,12 @@ body:has(.audio-player) .toast-layer { bottom: calc(150px + env(safe-area-inset-
 .topbar-signin { min-height: 38px; padding: 6px 12px; flex-shrink: 0; }
 .topbar-signin-gift { padding: 1px 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--action-primary-text) 18%, transparent); font-weight: 600; }
 @media (max-width: 760px) {
-  /* Phone: keep one topbar row; full wording stays in the tooltip and accessible name. */
-  .topbar-credit-label, .topbar-signin-gift, .topbar-signin-up { display: none; }
+  .topbar-credit-label, .topbar-signin-gift:not(.topbar-visitor-points), .topbar-signin-up { display: none; }
   .topbar-credit, .topbar-signin { min-height: 44px; padding-inline: 8px; gap: 4px; }
   .topbar-signin > svg, .topbar-credit > svg { display: none; }
+  /* Give the title room before the existing flex row wraps the controls. */
+  .topbar:has(.topbar-visitor-points) .breadcrumb { flex-basis: max-content; }
+  .topbar:has(.topbar-visitor-points) .breadcrumb strong { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 360px) {
   .topbar-signin-text { display: none; }

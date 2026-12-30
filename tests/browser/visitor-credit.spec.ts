@@ -140,6 +140,19 @@ async function openSpeech(page: Page) {
   return page.getByRole("dialog", { name: "Transcribe this recording?" });
 }
 
+async function generateVisitorMemo(page: Page) {
+  await page.getByRole("tab", { name: /Meeting notes/ }).click();
+  await page.getByRole("button", { name: "Generate meeting notes", exact: true }).click();
+  const memo = page.getByRole("dialog");
+  const generate = memo.getByRole("button", { name: "Generate new notes", exact: true });
+  await expect(generate).toBeDisabled();
+  await memo.getByRole("checkbox", { name: /meeting details will be sent.*free points/ }).check();
+  await generate.click();
+  const summary = page.locator(".memo-reading-text").filter({ hasText: memoText });
+  await expect(summary).toBeVisible();
+  return summary;
+}
+
 test("a visitor uploads a sample, gets a transcript and memo, and retains the balance on reload", async ({ page }) => {
   const { requests, speechFiles } = await mockGateway(page);
   await page.goto("./");
@@ -152,15 +165,7 @@ test("a visitor uploads a sample, gets a transcript and memo, and retains the ba
   expect(speechFiles).toEqual([{ size: 32044, sampleRate: 16000, channels: 1, hasSignal: false }]);
   await balance(page, 72);
 
-  await page.getByRole("tab", { name: /Meeting notes/ }).click();
-  await page.getByRole("button", { name: "Generate meeting notes", exact: true }).click();
-  const memo = page.getByRole("dialog");
-  const generate = memo.getByRole("button", { name: "Generate new notes", exact: true });
-  await expect(generate).toBeDisabled();
-  await memo.getByRole("checkbox", { name: /meeting details will be sent.*free points/ }).check();
-  await generate.click();
-  const summary = page.locator(".memo-reading-text").filter({ hasText: memoText });
-  await expect(summary).toBeVisible();
+  const summary = await generateVisitorMemo(page);
   await balance(page, 31);
   const saved = await readPiMeeting(page);
   expect(saved.memos[0].items[0].sources).toEqual([{ id: saved.segments[0].id, revision: saved.segments[0].revision }]);
@@ -174,6 +179,59 @@ test("a visitor uploads a sample, gets a transcript and memo, and retains the ba
   await balance(page, 31);
   await page.getByRole("tab", { name: /Meeting notes/ }).click();
   await expect(summary).toBeVisible();
+});
+
+test("the visitor title and points fit and memo content scrolls clear of the player", async ({ page }) => {
+  await mockGateway(page);
+  await page.goto("./");
+  await upload(page, "Inventory review");
+  await (await openSpeech(page)).getByRole("button", { name: "Confirm and send", exact: true }).click();
+  await expect(page.getByText(sourceText, { exact: true })).toBeVisible();
+  const summary = await generateVisitorMemo(page);
+  const header = page.locator(".topbar");
+  const title = header.locator(".breadcrumb strong");
+  const credit = header.locator('[data-tooltip^="Free AI points left 31"]');
+  const points = credit.getByText(/^31(?: free pts)?$/);
+  const player = page.locator(".audio-player");
+  const chat = page.getByRole("button", { name: /Ask the meeting/ });
+  const memoPanel = page.locator(".memo-review-panel");
+
+  for (const width of [360, 390, 1280]) {
+    await test.step(`${width}px`, async () => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(title).toHaveText("Inventory review");
+      await expect(title).toBeInViewport({ ratio: 1 });
+      await expect(points).toBeInViewport({ ratio: 1 });
+      expect(await title.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const text = range.getBoundingClientRect();
+        return text.left >= box.left - 1 && text.right <= box.right + 1;
+      })).toBe(true);
+      await expect(credit).toBeInViewport({ ratio: 1 });
+      const titleBox = (await title.boundingBox())!;
+      const creditBox = (await credit.boundingBox())!;
+      expect(titleBox.x + titleBox.width <= creditBox.x || titleBox.y + titleBox.height <= creditBox.y).toBe(true);
+
+      for (const mode of ["Expand", "Minimize"]) {
+        const toggle = player.getByRole("button", { name: mode, exact: true });
+        await expect(toggle).toBeVisible();
+        await expect(player).toBeInViewport({ ratio: 1 });
+        for (const target of [chat, summary]) {
+          await target.evaluate(element => element.scrollIntoView({ block: "end" }));
+          await expect(target).toBeInViewport({ ratio: 1 });
+          const targetBox = (await target.boundingBox())!;
+          expect(targetBox.y + targetBox.height).toBeLessThanOrEqual((await player.boundingBox())!.y);
+        }
+        await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight));
+        const panelBox = (await memoPanel.boundingBox())!;
+        expect(panelBox.y + panelBox.height).toBeLessThanOrEqual((await player.boundingBox())!.y);
+        await toggle.click();
+      }
+    });
+  }
 });
 
 for (const audio of [

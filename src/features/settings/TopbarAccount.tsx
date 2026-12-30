@@ -69,7 +69,7 @@ export function TopbarAccount({ t }: { t: T }) {
   if (!POMELO_SIGNIN_OPEN) return visitor ? <span className="topbar-credit" role="status" aria-label={visitorLabel} data-tooltip={visitorLabel}>
     <Icon glyph={Coins} size="compact" />
     <span className="topbar-credit-label">{t("Free AI points left", "剩余免费 AI 积分")}</span>
-    <strong>{compactPoints(remaining)}</strong>
+    <strong className="topbar-visitor-points">{compactPoints(remaining)}</strong>
   </span> : null;
   const signUp = t("Sign up now and get 500 AI credit points", "立即注册领取 500 积分");
   const cta = visitor ? visitorLabel : signUp;
@@ -96,6 +96,6 @@ export function TopbarAccount({ t }: { t: T }) {
   >
     <Icon glyph={LogIn} size="control" />
     <span className="topbar-signin-text">{t("Sign in", "登录")}{!visitor && <span className="topbar-signin-up">{t(" / Sign up", " / 注册")}</span>}</span>
-    <span className="topbar-signin-gift">{visitor ? `${compactPoints(remaining)} ${t("free pts", "免费积分")}` : t("+500 pts", "送 500 积分")}</span>
+    <span className={visitor ? "topbar-signin-gift topbar-visitor-points" : "topbar-signin-gift"}>{visitor ? `${compactPoints(remaining)} ${t("free pts", "免费积分")}` : t("+500 pts", "送 500 积分")}</span>
   </Button>;
 }
