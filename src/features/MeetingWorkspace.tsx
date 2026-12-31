@@ -1315,7 +1315,8 @@ export function MeetingWorkspace({
             <div>
               <h2>{t("The conversation", "会议对话")}</h2>
               <p>
-                {pending} {t("source fragments to review", "个来源片段待审阅")} · {unknown} {t("unconfirmed speakers", "位说话人未确认")}
+                {pending} {t(pending === 1 ? "source fragment to review" : "source fragments to review", "个来源片段待审阅")} ·{" "}
+                {unknown} {t(unknown === 1 ? "unconfirmed speaker" : "unconfirmed speakers", "位说话人未确认")}
               </p>
             </div>
             <div className="toolbar-actions">
@@ -1396,7 +1397,9 @@ export function MeetingWorkspace({
           )}
           {groups.length ? (
             <div className="transcript-list">
-              <p className="small muted">{groups.length} {t("reading groups", "个阅读段落")} · {t("Original fragments remain available", "可查看原始片段")}</p>
+              <p className="small muted">
+                {groups.length} {t(groups.length === 1 ? "reading group" : "reading groups", "个阅读段落")} · {t("Original fragments remain available", "可查看原始片段")}
+              </p>
               {highlights.length > 0 && (
                 <div className="transcript-highlights" role="group" aria-label={t("Highlights from the recording", "录音时的重点标记")}>
                   <span className="transcript-highlights-label">

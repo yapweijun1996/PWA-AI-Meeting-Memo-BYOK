@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { sampleMeeting } from "../../src/domain/model";
+import { changeTopbarLanguage } from "./helpers/language";
 
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
@@ -129,6 +130,31 @@ test("topbar language choice persists and Malay fallback is explicit", async ({ 
   await expect(page.getByRole("link", { name: /Mesyuarat anda/ })).toBeVisible();
   await page.reload();
   await expect(trigger).toHaveAccessibleName(/: Bahasa Melayu$/);
+});
+
+test("Malay transcript creation and review retain localized actions and counts", async ({ page }) => {
+  await page.goto("./");
+  await changeTopbarLanguage(page, "ms");
+  await expect(page.getByRole("button", { name: "Rakam mesyuarat" })).toBeVisible();
+  await page.getByRole("button", { name: "Cipta mesyuarat pertama anda" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cipta mesyuarat baharu" });
+  await dialog.getByLabel("Tajuk mesyuarat").fill("QA agenda");
+  await dialog.getByText("Mulakan dengan transkrip").click();
+  await dialog.getByLabel("Transkrip", { exact: true }).fill("Sam: Review the timeline.\nKai: I will test the demo on Friday.");
+  await expect(dialog).toContainText("Tiada permintaan AI dihantar");
+  await dialog.getByRole("button", { name: "Cipta mesyuarat" }).click();
+  const panel = page.locator(".transcript-panel");
+  await expect(panel).toContainText("2 kumpulan bacaan");
+  await panel.getByRole("button", { name: "Tandakan sebagai disemak" }).first().click();
+  await expect(panel.getByRole("button", { name: "Tandakan sebagai belum disemak" })).toBeVisible();
+  await panel.getByRole("checkbox", { name: "Perlu semakan" }).check();
+  await expect(panel).toContainText("1 petikan sumber perlu disemak");
+  await expect(panel).toContainText("1 kumpulan bacaan");
+  await changeTopbarLanguage(page, "en");
+  await expect(panel).toContainText("1 source fragment to review · 2 unconfirmed speakers");
+  await expect(panel).toContainText("1 reading group ·");
+  await panel.getByRole("checkbox", { name: "Needs review" }).uncheck();
+  await expect(panel).toContainText("2 reading groups ·");
 });
 
 test("help guide remains usable on a narrow screen", async ({ page }) => {

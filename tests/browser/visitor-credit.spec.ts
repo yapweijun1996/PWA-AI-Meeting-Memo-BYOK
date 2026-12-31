@@ -388,6 +388,25 @@ function savedAudioHash(page: Page) {
   });
 }
 
+test("the upload limit and visitor allowance occupy separate lines", async ({ page }) => {
+  await mockGateway(page);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Create your first meeting" }).click();
+  const zone = page.locator(".upload-zone");
+  const allowance = zone.getByText(/100 free AI points/);
+  for (const [width, height] of [[390, 844], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    for (const file of [null, sample]) {
+      await zone.locator("input").setInputFiles(file ?? []);
+      const hint = zone.getByText(file ? /MB · stays on this device until you confirm/ : /4 GiB/);
+      await expect(hint).toBeVisible();
+      await expect(allowance).toBeVisible();
+      const box = (await hint.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual((await allowance.boundingBox())!.y);
+    }
+  }
+});
+
 test("the upload warning follows the chosen interface language", async ({ page }) => {
   await mockGateway(page);
   await page.goto("./");
